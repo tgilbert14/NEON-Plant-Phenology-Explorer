@@ -45,7 +45,7 @@ server <- function(input, output, session) {
       p(HTML(sprintf("Only <b>%d%%</b> of the tagged plants %s ever record a green-up <em>phenophase</em> (“Breaking leaf buds” / “Initial growth”).", pct, where))),
       p(HTML("In warm deserts, drought-deciduous, cactus and evergreen plants are scored straight into “Leaves”, so this green-up median rests on a <b>small, non-random subset</b>, not a noisy whole-site number.")),
       p(class = "caveat", bsicons::bs_icon("arrow-right-circle"),
-        HTML(" So <b>leaf-active</b> (days carrying leaves) is shown <b>by default</b> here &mdash; it survives where green-up collapses. You can switch back to green-up on the Map, the trend, and Across sites.")),
+        HTML(" So <b>leaf-active</b> (days carrying leaves) is shown <b>by default</b> here: it survives where green-up collapses. You can switch back to green-up on the Map, the trend, and Across sites.")),
       placement = "bottom")
   }
 
@@ -152,7 +152,7 @@ server <- function(input, output, session) {
     pal <- greenup_pal(gv, gu_share = gs0)
     gv_col <- gp_clamp(pal, gv)
     mx <- max(st$n_individuals, 1, na.rm=TRUE); st$radius <- 6 + 12 * sqrt(pmax(st$n_individuals, 1)) / sqrt(mx)
-    elev <- ifelse(is.finite(st$elevation_m), paste0(st$elevation_m, " m"), "—")
+    elev <- ifelse(is.finite(st$elevation_m), paste0(st$elevation_m, " m"), "–")
     gtxt <- ifelse(is.finite(gv), paste0(" · green-up day ", gv, " (", doy_to_month(gv), ")"), "")
     # green-up COVERAGE share per site (gu_share). Sites where green-up is scored
     # for < ~half the roster (warm deserts) carry a biased median_greenup, so they
@@ -185,7 +185,7 @@ server <- function(input, output, session) {
         fillColor=pal(gv_col), color=mk_stroke, weight=1, fillOpacity=mk_opacity,
         label=lapply(lab, htmltools::HTML), popup=pop,
         popupOptions=leaflet::popupOptions(className="pm-pop-card")) %>%
-      leaflet::addLegend("bottomright", pal=pal, values=gp_clamp(pal, gv[is.finite(gv)]), title="median green-up DOY", na.label="—")
+      leaflet::addLegend("bottomright", pal=pal, values=gp_clamp(pal, gv[is.finite(gv)]), title="median green-up DOY", na.label="–")
   })
   observe({ updateSelectizeInput(session, "siteSearch", server=TRUE, selected="",
     choices = c("Jump to a site…" = "", stats::setNames(site_table$site,
@@ -203,13 +203,13 @@ server <- function(input, output, session) {
     if (!nrow(m))
       return(modalDialog(title = "Site info", easyClose = TRUE, footer = modalButton("Close"),
                          p("No details are available for this site.")))
-    dash <- function(x) if (length(x) == 0 || is.na(x) || !nzchar(as.character(x))) "—" else as.character(x)
-    coords <- if (!is.na(m$lat[1]) && !is.na(m$lng[1])) sprintf("%.3f, %.3f", m$lat[1], m$lng[1]) else "—"
+    dash <- function(x) if (length(x) == 0 || is.na(x) || !nzchar(as.character(x))) "–" else as.character(x)
+    coords <- if (!is.na(m$lat[1]) && !is.na(m$lng[1])) sprintf("%.3f, %.3f", m$lat[1], m$lng[1]) else "–"
     n_pl <- if (nrow(row)) suppressWarnings(as.integer(row$n_individuals[1])) else NA_integer_
     n_sp <- if (nrow(row)) suppressWarnings(as.integer(row$n_species[1])) else NA_integer_
     gv   <- if (nrow(row) && "median_greenup" %in% names(row)) suppressWarnings(as.numeric(row$median_greenup[1])) else NA_real_
     stat <- function(v, lab) div(class = "si-stat",
-      div(class = "si-stat-n", if (length(v) == 0 || is.na(v)) "—" else format(v, big.mark = ",")),
+      div(class = "si-stat-n", if (length(v) == 0 || is.na(v)) "–" else format(v, big.mark = ",")),
       div(class = "si-stat-l", lab))
     modalDialog(
       title = HTML(sprintf("\U0001F33F %s <span class='si-code'>(%s)</span>", dash(m$name[1]), code)),
@@ -332,7 +332,7 @@ server <- function(input, output, session) {
       is_gu   <- pn %in% GREENUP
       is_leaf <- identical(pn, "Leaves")
       if (leaf_lead && is_gu) { ln <- list(color = col, width = 1, dash = "dot"); fa <- 0.06; nm <- paste0(pn, " (thin coverage)") }
-      else if (leaf_lead && is_leaf) { ln <- list(color = col, width = 3.4); fa <- 0.34; nm <- paste0(pn, " — desert-safe read") }
+      else if (leaf_lead && is_leaf) { ln <- list(color = col, width = 3.4); fa <- 0.34; nm <- paste0(pn, " (desert-safe read)") }
       else { ln <- list(color = col, width = 2); fa <- 0.22; nm <- pn }
       p <- p %>% plotly::add_trace(type="scatterpolar", mode="lines", name=nm,
         r = r, theta = th, fill = "toself",
@@ -350,7 +350,7 @@ server <- function(input, output, session) {
     if (leaf_lead) {
       gpct <- round(greenup_coverage(rv$ind_summary) * 100)
       anns <- c(anns, list(list(
-        text = sprintf("green-up scored for %d%% of plants here — the bold leaf-presence ring is the desert-safe read", gpct),
+        text = sprintf("green-up scored for %d%% of plants here; the bold leaf-presence ring is the desert-safe read", gpct),
         x = 0, y = 1.07, xref = "paper", yref = "paper", showarrow = FALSE, xanchor = "left",
         font = list(color = "#b5481f", size = 10.5))))
     }
@@ -535,7 +535,7 @@ server <- function(input, output, session) {
     r <- rv$ind_summary[rv$ind_summary$individualID == rv$ind,]; if (!nrow(r)) return(NULL)
     div(class="lab-sel", span(class="ls-emoji","\U0001F50E"),
       div(class="ls-body", div(class="ls-id", tags$b(r$scientificName), sprintf(" · green-up day %s · carries leaves ~%s d/yr",
-        ifelse(is.finite(r$greenup), r$greenup, "—"), ifelse(is.finite(r$leaf_active), r$leaf_active, "—"))),
+        ifelse(is.finite(r$greenup), r$greenup, "–"), ifelse(is.finite(r$leaf_active), r$leaf_active, "–"))),
         div(class="ls-dom", em(sprintf("%s · plot %s", r$growthForm, short_plot(r$plotID))))),
       actionButton("goProfFromCard", tagList(bs_icon("arrows-fullscreen"), " Open full profile"), class="btn-outline-dark btn-sm"))
   })
@@ -567,7 +567,7 @@ server <- function(input, output, session) {
     n_yr <- if (!is.null(h)) dplyr::n_distinct(h$year) else 0
     tile <- function(v,l) div(class="qc-tile", div(class="qc-tile-v", v), div(class="qc-tile-l", l))
     # day-of-year tile that shows the calendar date in its label (no bare DOY)
-    gtile <- function(v,l) tile(ifelse(is.finite(v), v, "—"), if (is.finite(v)) paste0(l, " · ", doy_to_month(v)) else l)
+    gtile <- function(v,l) tile(ifelse(is.finite(v), v, "–"), if (is.finite(v)) paste0(l, " · ", doy_to_month(v)) else l)
     # only flags whose offending rows were actually found are clickable; a 0-row
     # flag (e.g. the "no yes recorded" info note) is shown but not a link.
     has_problem <- any(vapply(flags, function(f) f$level %in% c("high","warn") && f$n > 0, logical(1)))
@@ -589,13 +589,13 @@ server <- function(input, output, session) {
     body <- div(id="qcCardNode", class="qc-card", `data-short`=gsub("[^A-Za-z]","",substr(r$scientificName,1,20)),
       div(class="qc-head", span(class="qc-emoji","\U0001F33F"),
         div(div(class="qc-id", r$scientificName), div(class="qc-sci", em(sprintf("%s · %s · plot %s",
-          r$growthForm, switch(as.character(r$nativeStatusCode), "N"="native", "I"="introduced", "NI"="native & introduced", as.character(r$nativeStatusCode) %||% "—"), short_plot(r$plotID))))),
+          r$growthForm, switch(as.character(r$nativeStatusCode), "N"="native", "I"="introduced", "NI"="native & introduced", as.character(r$nativeStatusCode) %||% "–"), short_plot(r$plotID))))),
         div(class="qc-head-badges", glow_badge(paste0(short_ind(r$individualID)), DDL$green))),
       div(class="qc-tiles",
         gtile(r$greenup, "green-up"),
         gtile(r$flower, "first flower"),
         gtile(r$leaf_off, "last leaf-week"),
-        tile(ifelse(is.finite(r$leaf_active), paste0(r$leaf_active,"d"), "—"), "days carrying leaves"),
+        tile(ifelse(is.finite(r$leaf_active), paste0(r$leaf_active,"d"), "–"), "days carrying leaves"),
         tile(n_yr, "years watched"), tile(n_ph, "phenophases")),
       div(class="qc-section-h", bs_icon("calendar3-range"), " Phenophase calendar · when each phase happens"),
       plotlyOutput("phenoSpark", height="240px"),
@@ -761,7 +761,7 @@ server <- function(input, output, session) {
       dom <- if (sum(has) && diff(range(val[has])) > 0) range(val[has]) else c(0, max(val[has], 1))
       pal <- leaflet::colorNumeric("YlGn", domain = dom, na.color = "#c4c0b2"); legtitle <- "median leaf-active days/yr"; nalab <- "no leaf record" }
     else { dom <- if (sum(has) && diff(range(val[has])) > 0) range(val[has]) else c(0, max(val[has], 1))
-           pal <- leaflet::colorNumeric("YlGn", domain = dom, na.color = "#c4c0b2"); legtitle <- "plants tagged"; nalab <- "—" }
+           pal <- leaflet::colorNumeric("YlGn", domain = dom, na.color = "#c4c0b2"); legtitle <- "plants tagged"; nalab <- "–" }
     mx <- max(ps$n_ind, 1); ps$radius <- 8 + 13 * sqrt(pmax(ps$n_ind, 1)) / sqrt(mx)   # area ∝ plants
     # The popup LEADS WITH the selected metric, so it matches the dot colour (at
     # desert sites green-up is scored for ~0-19% of plants, so leaf-active is the
@@ -776,8 +776,8 @@ server <- function(input, output, session) {
     # at a 0%-coverage desert plot, "scored for 0% of plants" reads like a broken
     # zero — say "not scored at this plot" instead, and always point to leaf-active.
     covtxt <- ifelse(thin, ifelse(gp_pct <= 0,
-        "<br><span style='color:#b5481f'>green-up not scored at this plot &mdash; read leaf-active.</span>",
-        sprintf("<br><span style='color:#b5481f'>green-up scored for %d%% of plants here &mdash; read leaf-active.</span>", gp_pct)), "")
+        "<br><span style='color:#b5481f'>green-up not scored at this plot. Read leaf-active.</span>",
+        sprintf("<br><span style='color:#b5481f'>green-up scored for %d%% of plants here. Read leaf-active.</span>", gp_pct)), "")
     lead_la <- sprintf("<b>leaf-active %s</b><br><span class='pm-pop-sub'>green-up %s</span>%s", la_str, gu_str, covtxt)
     lead_gu <- sprintf("<b>green-up %s</b>%s<br><span class='pm-pop-sub'>carries leaves %s</span>", gu_str, covtxt, la_str)
     lead_n  <- sprintf("<span class='pm-pop-sub'>green-up %s%s · leaf-active %s</span>", gu_str,
@@ -813,11 +813,11 @@ server <- function(input, output, session) {
     if (identical(input$xsMetric %||% "greenup", "leaf_active"))
       div(class = "xs-nudge", style = "margin:4px 0 2px",
         insight_banner("info-circle", tone = "pine", HTML(sprintf(
-          "Showing <b>leaf-active days</b> by default &mdash; green-up is scored for only <b>%d%%</b> of plants at <b>%s</b>, so it's the honest read here.", pct, where))))
+          "Showing <b>leaf-active days</b> by default: green-up is scored for only <b>%d%%</b> of plants at <b>%s</b>, so leaf-active is the better guide here.", pct, where))))
     else
       div(class = "xs-nudge", style = "margin:4px 0 2px",
         insight_banner("arrow-right-circle", tone = "gold", HTML(sprintf(
-          "<b>%s</b> scores green-up for only <b>%d%%</b> of its plants &mdash; switch <b>Show</b> to <b>Leaf-active days</b> for the honest read.", where, pct))))
+          "<b>%s</b> scores green-up for only <b>%d%%</b> of its plants, so <b>Leaf-active days</b> (under <b>Show</b>) is the better guide here.", where, pct))))
   })
   output$gradientPlot <- renderPlotly({
     metric <- input$xsMetric %||% "greenup"
@@ -892,7 +892,7 @@ server <- function(input, output, session) {
     if (metric == "leaf_active") {
       if (!("median_leaf_active" %in% names(st))) return(NULL)
       return(insight_banner("rulers", tone="pine", HTML(paste0(
-        "<b>Leaf-active days</b> measure growing-season <b>length</b> &mdash; how long a plant actually carries leaves &mdash; driven by temperature <em>and</em> water and sorted by biome. This is <b>not</b> Hopkins' bioclimatic law (that governs green-up <em>onset</em>). Across the 46 sites leaf-active falls about <b>3.4 days per degree north</b>, but that's a biome-sorting echo, not a controlled gradient: held within a single species (red maple, 10 sites) the latitude trend is <b>not significant</b> (R&sup2;=0.17), and arid deserts like <b>SRER carry as many leaf-days (266)</b> as humid Gulf-coast forests by the opposite mechanism. Read it as season length, never as abundance or productivity."))))
+        "<b>Leaf-active days</b> measure growing-season <b>length</b> (how long a plant actually carries leaves), driven by temperature <em>and</em> water and sorted by biome. This is <b>not</b> Hopkins' bioclimatic law (that governs green-up <em>onset</em>). Across the 46 sites leaf-active falls about <b>3.4 days per degree north</b>, but that's a biome-sorting echo, not a controlled gradient: held within a single species (red maple, 10 sites) the latitude trend is <b>not significant</b> (R&sup2;=0.17), and arid deserts like <b>SRER carry as many leaf-days (266)</b> as humid Gulf-coast forests by the opposite mechanism. Read it as season length, never as abundance or productivity."))))
     }
     if (!("median_greenup" %in% names(st))) return(NULL)
     d <- st[is.finite(st$median_greenup) & is.finite(st$lat), , drop=FALSE]
@@ -924,7 +924,7 @@ server <- function(input, output, session) {
         sp_short, abs(ws$slope), if (ws$slope >= 0) "later" else "earlier", ws$n_sites, ws$lo, ws$hi, ws$r2, abs(net_slope)))), cad_badge))
     }
     tagList(insight_banner(if (net_slope >= 0) "graph-up-arrow" else "graph-down-arrow", tone="pine", HTML(sprintf(
-      "Across <b>%d</b> sites, median green-up differs by roughly <b>%.0f days %s per degree of latitude north</b>. <em>Each point mixes species and visit schedules (n as few as 4), so this is a descriptive space-for-time gradient—not a controlled comparison or a temperature effect.</em>",
+      "Across <b>%d</b> sites, median green-up differs by roughly <b>%.0f days %s per degree of latitude north</b>. <em>Each point mixes species and visit schedules (n as few as 4), so this is a descriptive space-for-time gradient, not a controlled comparison or a temperature effect.</em>",
       nrow(d), abs(net_slope), if (net_slope >= 0) "later" else "earlier"))), cad_badge)
   })
   observe({ if (is.null(NATIONAL_ONSETS) || !nrow(NATIONAL_ONSETS)) {
@@ -971,7 +971,7 @@ server <- function(input, output, session) {
         p("An (unofficial) explorer for NEON's ", tags$b("Plant phenology observations"), " (", tags$code("DP1.10055.001"), "). A fixed roster of tagged plants along transects is checked ", tags$b("up to twice a week"), " through the growing season; for each, observers record which ", tags$b("phenophases"), " are active: breaking leaf buds, leaves, open flowers, colored leaves, falling leaves.")),
       div(class="about-card", h4(bs_icon("clock-history"), " Timing, not abundance"),
         p("Phenology is a ", tags$b("timing signal"), ": when a plant wakes, blooms, and senesces. Because the roster is fixed, it is not a measure of how common a species is. It tracks the ", tags$b("calendar of the canopy"), ", and how that calendar shifts year to year."),
-        p("Onset is ", tags$b("interval-censored"), ": the true first-leaf day lies between the last 'no' and first 'yes' visit, so we use the midpoint, honest about the twice-weekly resolution.")),
+        p("Onset is ", tags$b("interval-censored"), ": the true first-leaf day lies between the last 'no' and first 'yes' visit, so we use the midpoint, which is only as precise as the twice-weekly visits.")),
       div(class="about-card", h4(bs_icon("graph-down-arrow"), " Why it matters"),
         p("Green-up and bloom timing can respond to climate and can alter overlap with pollinators or migrating birds. This app exposes timing and support; it does not estimate those drivers, causal effects, or species mismatches."),
         p(bs_icon("envelope"), " ", tags$a(href="mailto:desertdatalabs@gmail.com","desertdatalabs@gmail.com"), " · ",
@@ -982,7 +982,7 @@ server <- function(input, output, session) {
           tags$a(href="https://creativecommons.org/licenses/by/4.0/", target="_blank", "creativecommons.org/licenses/by/4.0"),
           "). This app aggregates and derives summary metrics from the raw NEON data products; the underlying measurements are unaltered. It is an independent, unofficial tool and is not endorsed by NEON, Battelle, or the NSF.")),
       div(class="about-card", h4(bs_icon("grid-3x3-gap-fill"), " The NEON series"),
-        p("This is one of a family of explorers, each built on a different NEON data product, that share the same look and the same honest-stats approach."),
+        p("This is one of a family of explorers, each built on a different NEON data product, with the same look and the same approach to the statistics."),
         series_block(footer = FALSE)))
   })
   observeEvent(input$help, showModal(modalDialog(easyClose=TRUE, title=tagList(bs_icon("question-circle"), " How it works"),
@@ -1001,11 +1001,11 @@ server <- function(input, output, session) {
   # pickSite -> load_site_full() path the picker-map popup uses, so the jump is
   # instant (loads from the bundle) and lands the user on the Overview tab.
   # =========================================================================
-  doy_lab <- function(d) ifelse(is.finite(d), sprintf("%s (%s)", d, doy_to_month(d)), "—")
+  doy_lab <- function(d) ifelse(is.finite(d), sprintf("%s (%s)", d, doy_to_month(d)), "–")
   # leaf_active is a COUNT of days a plant carries leaves per year (distinct
   # leaf-weeks x 7), NOT a day-of-year. It must read as a duration ("110 days"),
   # never as a calendar date (doy_to_month would turn 110 into a fake "Apr 20").
-  days_lab <- function(d) ifelse(is.finite(d), sprintf("%s days", round(d)), "—")
+  days_lab <- function(d) ifelse(is.finite(d), sprintf("%s days", round(d)), "–")
   # a per-row "Go to site →" button: sets input$searchGo to the site code.
   go_btn <- function(codes) vapply(codes, function(cd) as.character(
     tags$button(class = "sp-btn sp-go search-go-btn", type = "button",
@@ -1053,7 +1053,7 @@ server <- function(input, output, session) {
       `Green-up day` = vapply(d$greenup, doy_lab, character(1)),
       `Days carrying leaves` = vapply(d$leaf_active, days_lab, character(1)),
       Plants = d$n_ind,
-      Years = ifelse(is.na(d$year_min), "—", ifelse(d$year_min == d$year_max,
+      Years = ifelse(is.na(d$year_min), "–", ifelse(d$year_min == d$year_max,
         as.character(d$year_min), sprintf("%s–%s", d$year_min, d$year_max))),
       ` ` = go_btn(d$site),
       check.names = FALSE, stringsAsFactors = FALSE)
@@ -1101,7 +1101,7 @@ server <- function(input, output, session) {
       `Median green-up day` = vapply(d$median_greenup, doy_lab, character(1)),
       Species = d$n_species,
       Plants = d$n_individuals,
-      Years = ifelse(is.na(d$year_min), "—", sprintf("%s–%s", d$year_min, d$year_max)),
+      Years = ifelse(is.na(d$year_min), "–", sprintf("%s–%s", d$year_min, d$year_max)),
       ` ` = go_btn(d$site),
       check.names = FALSE, stringsAsFactors = FALSE)
     DT::datatable(out, escape = FALSE, rownames = FALSE, selection = "none",

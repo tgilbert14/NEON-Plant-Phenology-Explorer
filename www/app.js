@@ -62,10 +62,11 @@ function smtLoadStart(label) {
   if (siteEl) siteEl.textContent = siteText;
   ov.style.display = "flex";
   if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) {} }
+  var note = document.querySelector(".load-note");
+  if (note) { if (!note.dataset.base) note.dataset.base = note.textContent; note.textContent = note.dataset.base; }
   clearTimeout(smtSafetyTimer);
   smtSafetyTimer = setTimeout(function () {  // safety net so it can never stick
-    var note = document.querySelector(".load-note");
-    if (note) note.textContent = "Still working — a large site or a slow NEON Portal can take a bit. You can close this and try again.";
+    if (note) note.textContent = "This is taking longer than usual. If the site does not open, reload the page and pick it again.";
     setTimeout(smtLoadDone, 5000);
   }, 90000);
 }
