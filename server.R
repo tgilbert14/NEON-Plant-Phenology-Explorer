@@ -296,7 +296,9 @@ server <- function(input, output, session) {
     if (is.finite(gu)) pts <- c(pts, sprintf("The typical plant breaks leaf around <b>%s</b> (day %d)%s.",
       doy_to_month(gu), round(gu), if (is.finite(la)) sprintf(" and carries leaves about <b>%d</b> days a year", round(la)) else ""))
     pts <- c(pts, "Phenology is recorded on a <b>fixed roster of tagged individuals</b> along transects. It captures <b>timing</b> (when each phenophase happens), not abundance. Open the Phenology Clock to see the year unfold.")
-    div(class="insight-list", lapply(pts, function(t) div(class="il-item", bs_icon("dot"), HTML(t))))
+    # one span per line: .il-item is a flex row, so bare text and <b> nodes would
+    # each become a flex item and the sentence broke into columns
+    div(class="insight-list", lapply(pts, function(t) div(class="il-item", bs_icon("dot"), tags$span(HTML(t)))))
   })
 
   # ---- Phenology Clock (flagship) ----
@@ -782,10 +784,14 @@ server <- function(input, output, session) {
                  ifelse(thin & gp_pct > 0, sprintf(" (%d%% of plants)", gp_pct), ""), la_str)
     metric_line <- if (metric == "leaf_active") lead_la else if (metric == "greenup") lead_gu else lead_n
     lab <- sprintf("<b>%s</b> · %d plants<br>%s", short_plot(ps$plotID), ps$n_ind, metric_line)
+    # a one-value legend draws NaN ticks (leaflet runs pretty() on a zero-width
+    # range), so a site whose plots share one value gets the palette's range as its key
+    leg_vals <- if (length(unique(val[has])) >= 2) val[has] else
+      if (metric == "greenup") attr(pal, "gp_domain") else dom
     leaflet::leaflet(ps) %>% add_suite_basemap(input$view %||% "CartoDB.Positron") %>%
       leaflet::addCircleMarkers(lng = ~lng, lat = ~lat, radius = ~radius, fillColor = pal(val), color = "#fff", weight = 1, fillOpacity = 0.85,
         label = lapply(lab, htmltools::HTML), popup = lapply(lab, htmltools::HTML)) %>%
-      leaflet::addLegend("bottomright", pal = pal, values = val[has], title = legtitle, na.label = nalab)
+      leaflet::addLegend("bottomright", pal = pal, values = leg_vals, title = legtitle, na.label = nalab)
   })
   # site-level green-up coverage badge above the Map — clickable disclosure, only
   # appears when coverage is thin (clean by default at forest sites).
