@@ -34,8 +34,7 @@ phenology_poster <- function() {
 }
 
 ui <- bslib::page_fillable(
-  theme = app_theme, title = NULL,
-  window_title = "NEON Plant Phenology Explorer", fillable = FALSE,
+  theme = app_theme, title = "NEON Plant Phenology Explorer", lang = "en",
   tags$head(
     tags$meta(name = "ddl-app-ready", content = "plant-phenology-v1"),
     tags$link(rel = "stylesheet", href = asset_url("styles.css")),
