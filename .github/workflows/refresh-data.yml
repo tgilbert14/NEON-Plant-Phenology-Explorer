@@ -321,6 +321,20 @@ jobs:
             echo "Published branch does not resolve to the validated candidate commit."
             exit 1
           fi
+          # The force-update above replaces whatever candidate was waiting on the
+          # branch. Say so when that candidate never reached master, so a person can
+          # tell a superseded candidate from a lost one (as the Small Mammal publisher does).
+          if [[ -n "$remote_head" ]]; then
+            if git cat-file -e "${remote_head}^{commit}" 2>/dev/null; then
+              if ! git merge-base --is-ancestor "$remote_head" origin/master; then
+                echo "::warning title=Replaced a waiting candidate::$branch moved from ${remote_head} (not merged to master) to ${published_commit}."
+                echo "- Replaced a waiting candidate: ${remote_head} (not merged to master) is now ${published_commit}." >> "$GITHUB_STEP_SUMMARY"
+              fi
+            else
+              echo "::warning title=Replaced a waiting candidate::$branch moved from ${remote_head} (object not fetched; could not confirm it was merged) to ${published_commit}."
+              echo "- Replaced a candidate that could not be checked: ${remote_head} is now ${published_commit}." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
 
           pr_count=$(gh pr list --head "$branch" --base master --state open \
             --json url --jq 'length')
