@@ -786,12 +786,14 @@ server <- function(input, output, session) {
     lab <- sprintf("<b>%s</b> · %d plants<br>%s", short_plot(ps$plotID), ps$n_ind, metric_line)
     # a one-value legend draws NaN ticks (leaflet runs pretty() on a zero-width
     # range), so a site whose plots share one value gets the palette's range as its key
-    leg_vals <- if (length(unique(val[has])) >= 2) val[has] else
+    one_val  <- length(unique(val[has])) < 2
+    leg_vals <- if (!one_val) val[has] else
       if (metric == "greenup") attr(pal, "gp_domain") else dom
     leaflet::leaflet(ps) %>% add_suite_basemap(input$view %||% "CartoDB.Positron") %>%
       leaflet::addCircleMarkers(lng = ~lng, lat = ~lat, radius = ~radius, fillColor = pal(val), color = "#fff", weight = 1, fillOpacity = 0.85,
         label = lapply(lab, htmltools::HTML), popup = lapply(lab, htmltools::HTML)) %>%
-      leaflet::addLegend("bottomright", pal = pal, values = leg_vals, title = legtitle, na.label = nalab)
+      leaflet::addLegend("bottomright", pal = pal, values = leg_vals, bins = if (one_val) 2 else 7,
+        title = legtitle, na.label = nalab)
   })
   # site-level green-up coverage badge above the Map — clickable disclosure, only
   # appears when coverage is thin (clean by default at forest sites).
