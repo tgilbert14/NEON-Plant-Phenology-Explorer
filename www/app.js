@@ -91,6 +91,13 @@ document.addEventListener("click", function (e) {
       e.target.closest("bslib-popover")) return;
   if (document.querySelector(".popover")) smtClosePopovers();
 });
+
+// ---- QC flags: role="button" divs, so Enter and Space must open them too ----
+document.addEventListener("keydown", function (e) {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  var flag = e.target.closest && e.target.closest(".qc-flag-click");
+  if (flag && flag === e.target) { e.preventDefault(); flag.click(); }
+});
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") smtClosePopovers(); });
 
 // ---- Shiny custom message handlers ---------------------------------------
