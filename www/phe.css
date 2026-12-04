@@ -641,3 +641,12 @@ table.dataTable td .search-go-btn { margin: 0; }
   .search-mode-wrap .radio-inline, .search-mode-wrap .form-check-inline {
     display: block; margin: 6px 0; }
 }
+
+/* ---- Picker map legend ------------------------------------------------- */
+/* The legend is a key, not a control: let a tap fall through to the site dots
+   under it. On a phone it covered most of the contiguous sites, so it is also
+   drawn smaller there. */
+#nationalMap .info.legend { pointer-events: none; }
+@media (max-width: 575.98px) {
+  #nationalMap .info.legend { transform: scale(.72); transform-origin: right bottom; }
+}

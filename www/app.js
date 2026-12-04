@@ -40,7 +40,17 @@ document.addEventListener("DOMContentLoaded", function () {
 // INDETERMINATE animated bar on an opaque backdrop — no fake %, no half-drawn
 // data peeking through; it just spins until the server signals done.
 var smtSafetyTimer = null;
+// Close the picker map's open popup before the splash hides, so "change site"
+// comes back to a clean map instead of the last site's card sitting over the dots.
+function pheClosePickerPopup() {
+  try {
+    var w = window.HTMLWidgets && HTMLWidgets.find("#nationalMap");
+    var m = w && w.getMap && w.getMap();
+    if (m) m.closePopup();
+  } catch (e) {}
+}
 function smtLoadStart(label) {
+  pheClosePickerPopup();
   var ov = document.getElementById("loadOverlay");
   if (!ov) return;
   var siteText = label || "";
@@ -97,6 +107,7 @@ document.addEventListener("DOMContentLoaded", function () {
   // Leaflet measures, or the national map captures a half-width and paints
   // narrow. Dispatch resize across several frames to catch the settled layout.
   Shiny.addCustomMessageHandler("kickMaps", function (_msg) {
+    pheClosePickerPopup();
     var kick = function () { try { window.dispatchEvent(new Event("resize")); } catch (e) {} };
     requestAnimationFrame(kick);
     [80, 250, 500, 900].forEach(function (t) { setTimeout(kick, t); });

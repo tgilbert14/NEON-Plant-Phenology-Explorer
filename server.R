@@ -49,7 +49,8 @@ server <- function(input, output, session) {
       placement = "bottom")
   }
 
-  observe({ ch <- phe_state_choices(); updateSelectInput(session, "stateSel", choices = ch, selected = if ("MA" %in% ch) "MA" else NULL) })
+  # house default: the picker opens on Arizona, so SRER (its only site) is pre-selected
+  observe({ ch <- phe_state_choices(); updateSelectInput(session, "stateSel", choices = ch, selected = if ("AZ" %in% ch) "AZ" else NULL) })
   # When the state changes, refill the site dropdown. If a map/browse pick is
   # pending, keep THAT site selected (so the sidebar mirrors the dot the user
   # tapped); otherwise fall back to the first site in the state.
@@ -174,7 +175,12 @@ server <- function(input, output, session) {
       st$n_individuals, st$n_species, gtxt, covtxt, gsub("'", "", st$name), st$site, st$site)
     lab <- sprintf("<b>%s</b> · %s<br>%s plants%s · tap for details", st$site, st$name, st$n_individuals,
       ifelse(thin, " · thin green-up coverage", ""))
-    leaflet::leaflet(st) %>% add_suite_basemap("CartoDB.Positron") %>%
+    # open on the lower 48 (as the Small Mammal Tracker does) instead of auto-fitting
+    # Alaska to Puerto Rico, which shrank the contiguous sites into one overlapping
+    # clump; half-step zoom lets a phone frame them a little larger. Alaska and
+    # Puerto Rico are one zoom-out away and stay in the by-name list below.
+    leaflet::leaflet(st, options = leaflet::leafletOptions(zoomSnap = 0.5)) %>% add_suite_basemap("CartoDB.Positron") %>%
+      leaflet::fitBounds(-125, 24.5, -66.5, 49.5) %>%
       leaflet::addCircleMarkers(lng=~lng, lat=~lat, radius=~radius, layerId=~site,
         fillColor=pal(gv_col), color=mk_stroke, weight=1, fillOpacity=mk_opacity,
         label=lapply(lab, htmltools::HTML), popup=pop,
