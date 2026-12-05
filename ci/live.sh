@@ -6,7 +6,7 @@
 # marker and the GitHub Pages landing, as post-deploy.yml did.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 sleep "${LIVE_FIRST_WAIT:-45}"
-# About 16 minutes of polling, so both steps fit in the job's 30 minutes.
+# About 16 minutes of polling, so both steps fit in the step's 50 minutes.
 LIVE_MAX_ATTEMPTS="${LIVE_MAX_ATTEMPTS:-25}" node ci/live-assets.mjs
 SMOKE_MAX_ATTEMPTS="${SMOKE_MAX_ATTEMPTS:-9}" SMOKE_SLEEP_BASE="${SMOKE_SLEEP_BASE:-20}" \
   bash scripts/post_deploy_smoke.sh \
