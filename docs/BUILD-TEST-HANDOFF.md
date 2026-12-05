@@ -50,6 +50,8 @@ work and re-read the latest entry immediately before appending or revising it.
   2026-11-07 candidate `e5c7546` (built on `b6bc165`, before PR #14). Never merge
   it. The next scheduled run replaces it.
 - README: the eleven screenshots in `assets/` were retaken from `5932262` at SRER
+  (and again from `9dbeb6d` once PR #22 had merged at 15:53 UTC: ten came out
+  byte for byte the same and the Onset Lab image was replaced)
   with the new `scripts/readme_shots.mjs` (Playwright, Chromium; one command
   against a running app; `SHOTS=a,b` retakes some). The quality-check example is
   now plant SRER.06210: no SRER plant shows the all-clear above a two-record

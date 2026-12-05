@@ -7,10 +7,11 @@
 
 **Last updated:** 2026-12-05. PR #14 (the corrected green-up and leaf-active
 estimand) merged at 06:19 UTC as `790b4be`, and PR #20 (the sampling-effort pass)
-at 14:31 UTC as `5932262`. Both passed `check` and `live` and are deployed.
+at 14:31 UTC as `5932262`. Both passed `check` and `live`. PR #22 (the climate
+driver card in the Onset Lab) merged at 15:53 UTC as `9dbeb6d`.
 
 ## Stage
-- The live app is `master` at `5932262`. PR #14 closed the 2026-10-18 suite audit
+- `master` is `9dbeb6d`. PR #14 closed the 2026-10-18 suite audit
   findings for this repo and carried hk's follow-ups: the bracketed green-up and
   leaf-active estimand, the PDF report, deep links, the shell and copy fixes,
   provenance, the independent headline oracle and deterministic bundles.
@@ -77,7 +78,8 @@ at 14:31 UTC as `5932262`. Both passed `check` and `live` and are deployed.
 1. Done: `check` and `live` passed on both merge commits, so Connect serves the
    merged files (`live` waits for `<meta name="neon-app-revision">` to equal the
    md5 of the merged `manifest.json`).
-2. Done: the README screenshots in `assets/` were retaken from `5932262`.
+2. Done: the README screenshots in `assets/` were retaken from `5932262`, and
+   again from `9dbeb6d` after PR #22 (only the Onset Lab image differed).
    `node scripts/readme_shots.mjs` retakes all eleven from a running app; run it
    again whenever a headline number moves.
 3. Open: a refresh candidate is safe to merge only if it was built from the
