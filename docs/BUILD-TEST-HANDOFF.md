@@ -4,6 +4,83 @@ This is the durable cross-session record for the application, its scientific
 contract, generated data, release state, and publication evidence. Read it before
 work and re-read the latest entry immediately before appending or revising it.
 
+## 2026-12-05 08:30 MST (2026-12-05 15:30 UTC) - [Claude] PR #14 and PR #20 are live; README retaken; December refresh reproduces the bundles
+
+- Scope: branch `docs/post-merge-2026-12`, cut from `master` `5932262`. README,
+  `assets/`, one new script and three docs. No app file, data file or
+  `manifest.json` changed, so the deployed bundle is the same. The owner's clone
+  was only fetched.
+- PR #14 merged 2026-12-05 06:19:54 UTC as `790b4be` (the owner). On that commit
+  `check` passed (06:19:58 to 06:38:30) and `live` passed (to 06:20:54). At 12:57
+  UTC the live app served `<meta name="neon-app-revision">`
+  `567a1559d74f49a723898584a339a4fd`, the md5 of that commit's `manifest.json`
+  (read in a browser).
+- PR #20 (`effort/2026-12`, the sampling-effort pass, built in another session)
+  merged 14:31:59 UTC as `5932262`. `check` and `live` passed on it; the md5 of its
+  `manifest.json` is `bc16549280102eff9b98d6d72518e8ba`. It rewrote rule sheet
+  section 6 so each species counts once in the site green-up day, and added the
+  "How this site was sampled" view, roster marks on the trend charts and
+  `data/annual_signals.rds`. It changed no site bundle.
+- What PR #20 did to the green-up headline, measured here from the two committed
+  `data/site_index.rds` files (`790b4be` against `5932262`): 34 of 46 sites
+  changed. ABBY 106 to 96, BLAN 77 to "66 to 86", BONA 138 to 136, CLBJ 65 to 60,
+  CPER "79 to 96" to 85, DEJU 144 to 140, DSNY 51 to 28, GRSM 90 to 88, GUAN 40 to
+  44, HEAL 141 to 142, JERC 80 to 69, JORN 79 to 92, KONZ 92 to 94, LAJA "144 to
+  160" to 157, LENO "46 to 70" to "53 to 68", MOAB 62 to 80, NIWO "158 or
+  earlier" to "159 or earlier", NOGP 100 to 116, OAES 66 to "57 to 77", ONAQ "49
+  or earlier" to "74 or earlier", ORNL 80 to 82, OSBS 68 to 70, RMNP 155 to 147,
+  SCBI 90 to 83, SERC 90 to 89, SJER 64 to 55, SOAP "62 to 110" to "74 to 106",
+  SRER "73 to 91" to "50 to 72", TALL 78 to 74, TEAK 154 to 159, TOOL 158 to 160,
+  TREE 128 to 113, WOOD "86 or earlier" to 126, WREF 138 to 116. Unchanged: BARR,
+  BART, DELA, HARV, MLBS, UKFS, UNDE, YELL and the four sites with no value
+  (DCFS, KONA, STEI, STER). The species' own days behind a headline span 90 days
+  or more at 13 of the 42 sites with a value (SRER day 6 to 216, LAJA 100 to 234).
+- December refresh: the scheduled run 47524643428 started 13:22 UTC from
+  `790b4be`. It fetched RELEASE-2026 from NEON, rebuilt the 46 bundles, the
+  indexes, the demo bundle and `manifest.json`, and passed every gate (50 helper
+  tests; oracle 46 sites, 369 site-years, 34,474 plant-years and 710 species rows
+  with 0 mismatches). The candidate artifact was downloaded and compared with
+  `790b4be`: all 51 files are byte-identical. So NEON has no new released data,
+  and the raw path, including the identity-row rule, reproduces the PR #14
+  bundles. The publish job then failed on its own guard ("master moved from
+  790b4be to 5932262; rebuild the candidate"), so nothing was published. That is
+  the guard working: the candidate carried the indexes from before PR #20. The
+  run shows red in the Actions list. Nothing is waiting to merge.
+- The review branch `automation/plant-phenology-data-refresh` still holds the
+  2026-11-07 candidate `e5c7546` (built on `b6bc165`, before PR #14). Never merge
+  it. The next scheduled run replaces it.
+- README: the eleven screenshots in `assets/` were retaken from `5932262` at SRER
+  with the new `scripts/readme_shots.mjs` (Playwright, Chromium; one command
+  against a running app; `SHOTS=a,b` retakes some). The quality-check example is
+  now plant SRER.06210: no SRER plant shows the all-clear above a two-record
+  "already underway" note any more (all 219 were checked). Text corrected for what is live: SRER reads
+  "50 to 72"; the green-up row says each species counts once and why; the tagged
+  plants row no longer calls the roster fixed; the sampling view, the trend marks
+  and `data/annual_signals.rds` are named; two alt texts match their images.
+- Repository setting: ruleset `master requires check` (id 28818545), created
+  2026-12-05 at the owner's request. `check` (GitHub Actions) is required on
+  `master`, force pushes and deletion are blocked, and a repository admin can
+  bypass only from a pull request page. Remove it under Settings, Rules.
+- Seen in the app while taking the screenshots, not fixed here:
+  - trend panel at SRER: the caption above the plot runs to six lines and the
+    "20 species from 2021" label sits on the 365-day lines;
+  - a plant card in the Onset Lab says "6 yr watched (any metric)" where the
+    plant's profile says "9 years watched" (SRER.06230);
+  - about 25 velvet mesquite share one Onset Lab position (day 88, 365 days), so
+    a tap pins whichever dot is on top.
+- Commands and results (macOS, R 4.5.2, Node 24, Playwright 1.62.1):
+  `node scripts/readme_shots.mjs http://127.0.0.1:7493` wrote eleven files (ten at
+  1600 x 1000, the phone shot at 739 x 1600, each under 400 KB);
+  `BOOT_PORT=7493 bash ci/local.sh` passed on the final tree (helper tests,
+  `data/` and `data-sample/` equal a rebuild, `verify_bundle.R` with 0 oracle
+  mismatches over 46 sites, 369 site-years, 34,474 plant-years and 710 species
+  rows, boot, 65 manifest files).
+- Not verified: Safari, Edge, a real phone. The deployed app was checked only
+  through `live` and the revision tag, not walked in a browser after PR #20.
+- Next action: the review items deferred on 2026-12-04 are being re-derived on
+  the species-equal rule on branch `method/2026-12-review-items`. When that pull
+  request merges, run `scripts/readme_shots.mjs` again.
+
 ## 2026-12-04 22:45 MST (2026-12-05 05:45 UTC) - [Claude] PR #14 brought up to `master`, reviewed again, not merged
 
 Revised 22:51 MST the same evening, after hk's re-check of the review fixes.
