@@ -204,6 +204,8 @@ ui <- bslib::page_fillable(
             uiOutput("trendInsight"), spin(plotlyOutput("trendPlot", height = "360px")), uiOutput("trendSampling")))),
 
       nav_panel(title = tagList(bs_icon("bullseye"), " Onset Lab"), value = "onset",
+        # the site's stated climate driver, year against year
+        uiOutput("climateDriver"),
         div(class = "tab-head", div(class = "tab-head-text",
           h4("Every plant on one board",
              info_pop("Onset Lab",

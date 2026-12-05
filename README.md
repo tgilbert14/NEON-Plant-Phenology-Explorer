@@ -117,6 +117,10 @@ About tab with the method notes, the data licence and the rest of the suite.
 
 ## How the numbers work
 
+### This site's climate driver
+
+The Onset Lab opens with three lines: the site's climate setting (set by rule from 30-year normals), the driver stated for that setting in `data/driver_priors.csv` before any test, and what this site's yearly within-species green-up day shows against it, with the years the visit gate leaves out removed. In most settings the stated driver is temperature in the months before green-up, earlier when warmer. In the monsoon desert no single driver is stated, because there are two green-ups a year and one yearly date cannot carry both. Weather is Daymet v4 R1, 1991 to 2025. Under 6 years no correlation is shown.
+
 These definitions are taken from the app's code, codebook and in-app notes.
 
 | Metric | Definition and caveat |
