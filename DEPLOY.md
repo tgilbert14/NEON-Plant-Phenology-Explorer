@@ -14,17 +14,19 @@ representative interaction.
 ## Release contract
 
 1. Open a review branch from current `master` and preserve the baseline commit.
-2. Let `.github/workflows/ci.yml` run in pinned R 4.5.2 / Ubuntu 22.04 / dated
-   RSPM / Haswell / one-thread mode.
-3. If generated release bytes differ, download the workflow's validated
-   `plant-phenology-release-candidate-<sha>` artifact. Promote those exact files;
-   never hand-edit `manifest.json` or an RDS index.
-4. Require the exact PR head to pass: source/static contracts, adversarial
-   scientific fixtures, two identical derived-index builds, 46-bundle/schema
-   verification, exact manifest provenance, cover/image contracts, and offline
-   app sourcing.
-5. Merge only that green head, then require the merge commit's CI and Pages build
-   to pass.
+2. Run `bash ci/local.sh`, then push. The `check` workflow
+   (`.github/workflows/check.yml`, explained in `ci/README.md`) runs in pinned
+   R 4.5.2 / Ubuntu 22.04 / dated RSPM / one-thread mode.
+3. If you changed a file the app publishes, run `node ci/manifest.mjs fix` and
+   commit `manifest.json`; never hand-edit it or an RDS index. A dependency change
+   takes the manifest that `check` generated (the failed step prints the commands).
+4. Require the exact PR head to pass `check`: workflow and script lint, R parse,
+   cover and message-handler contracts, adversarial scientific fixtures, the
+   committed bundles and indexes equal to a rebuild, 46-bundle/schema
+   verification, the app starting and serving its first page, and the manifest's
+   file checksums and package records.
+5. Merge only that green head, then require the merge commit's `check`, `live`
+   and Pages build to pass.
 6. In Connect Cloud, republish/sync the `master` source if it has not already
    selected the merge. Record the deployed full commit, not just a seven-character
    display prefix.
@@ -39,10 +41,13 @@ representative interaction.
 9. Write exact run IDs, commit identities, manifest/image hashes, and residual
    risks into `docs/BUILD-TEST-HANDOFF.md` before declaring recovery.
 
-`.github/workflows/post-deploy.yml` adds a cold-start-aware first line of defense:
-it rejects common Posit host error pages and requires the app-specific static
-identity marker. That HTTP check cannot prove a WebSocket-backed Shiny session;
-step 7 remains mandatory.
+`.github/workflows/live.yml` adds a cold-start-aware first line of defense: it
+waits until every file Connect serves from `www/` matches the checksum in
+`manifest.json`, rejects common Posit host error pages, and requires the
+app-specific static identity marker on the app and the Pages cover. A failure
+opens a production-outage issue. That HTTP check cannot prove a WebSocket-backed
+Shiny session, and a commit that changes nothing under `www/` passes as soon as
+the app answers; step 7 remains mandatory.
 
 ## Manifest and runtime
 
@@ -58,10 +63,14 @@ The deployed app starts entirely from committed bundles. `neonUtilities` and
   archive URL for `wk 0.9.5`; and
 - fails on an untrusted package identity or provenance field.
 
-Run the generator only inside the pinned validator. The committed manifest must
-be byte-equivalent in meaning and checksum to the validated artifact before
-release. The current Connect dependency incident was caused by treating a stale,
-moving manifest as trustworthy; this contract prevents that class of failure.
+`check` asks two separate questions of the committed manifest. Its file
+checksums must match the files (`node ci/manifest.mjs fix` repairs them, no R
+needed). Its package names, versions and sources must match a manifest the
+generator writes from the packages `check` installs from the dated snapshot;
+build stamps and installer notes are ignored, so this fails only when a
+dependency really changed. An earlier Connect dependency incident was caused by
+treating a stale, moving manifest as trustworthy; this check prevents that class
+of failure.
 
 ## Cover and social assets
 

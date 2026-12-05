@@ -5,6 +5,9 @@
 .Ruserdata
 *.Rproj
 
+# legacy shinyapps.io deploy records (Connect Cloud is git-backed; nothing to keep)
+rsconnect/
+
 # secrets
 .neon_token
 

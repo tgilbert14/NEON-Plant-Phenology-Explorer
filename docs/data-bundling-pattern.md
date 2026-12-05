@@ -10,7 +10,7 @@ turn ~1-minute live NEON downloads into instant loads. Carry it to any future pr
 
 > Pre-compute the data **once** into small, compressed files committed alongside the app, have the
 > app **read those files at runtime**, and "update" by **re-running the build script and
-> redeploying** — instead of querying a live source (or standing up a database) on every request.
+> redeploying**, instead of querying a live source (or standing up a database) on every request.
 
 The files *are* the database. They're read-only, versioned with the code, and shipped in the deploy
 bundle.
@@ -21,12 +21,12 @@ bundle.
 
 `.rds` is R's native **binary serialization** of a single object (here, a data frame).
 
-- **Exact fidelity** — column types, factors, dates, attributes all survive a round-trip. No
+- **Exact fidelity**: column types, factors, dates, attributes all survive a round-trip. No
   re-parsing, no "is this column character or numeric?" guessing like with CSV.
-- **Fast** — `readRDS()` is a binary load; far faster than parsing CSV/JSON.
-- **Compresses hard** — `saveRDS(x, file, compress = "xz")` shrinks tabular data dramatically.
+- **Fast**: `readRDS()` is a binary load; far faster than parsing CSV/JSON.
+- **Compresses hard**: `saveRDS(x, file, compress = "xz")` shrinks tabular data dramatically.
   In this app a site went from an ~80k-row raw table to **~0.4 MB** on disk.
-- **One object per file** — perfect for "one file per entity" (one site, one team, one customer…).
+- **One object per file**: perfect for "one file per entity" (one site, one team, one customer…).
 
 Python equivalents: `parquet` (best, columnar, cross-language) or `pickle`/`feather`. Same pattern,
 different container. Use **parquet** if anything non-R will ever read the files.
@@ -35,9 +35,9 @@ different container. Use **parquet** if anything non-R will ever read the files.
 
 ## Why not just a live API call every time?
 
-- **Slow** — users wait on every load; a bad first impression.
-- **Fragile** — the upstream source can be down, rate-limited, or change its schema.
-- **Repeated work** — the same query runs thousands of times for data that barely changes.
+- **Slow**: users wait on every load; a bad first impression.
+- **Fragile**: the upstream source can be down, rate-limited, or change its schema.
+- **Repeated work**: the same query runs thousands of times for data that barely changes.
 
 ## Why not a real database (SQLite/Postgres)?
 
@@ -57,11 +57,11 @@ bundle (tens of MB), bundle it. If it's gigabytes or needs live writes, use a re
 A standalone script (`scripts/refresh_data.R` here) that you run on your machine, not in the app:
 
 ```r
-keep <- c(...the columns the app actually uses...)        # 1. TRIM — drop unused columns
+keep <- c(...the columns the app actually uses...)        # 1. TRIM: drop unused columns
 for (entity in entities) {
   out <- file.path("data/sites", paste0(entity, ".rds"))
-  if (file.exists(out)) next                              # 2. RESUMABLE — skip done work
-  raw <- tryCatch(fetch(entity), error = function(e) NULL) # 3. ROBUST — one failure ≠ whole job dies
+  if (file.exists(out)) next                              # 2. RESUMABLE: skip done work
+  raw <- tryCatch(fetch(entity), error = function(e) NULL) # 3. ROBUST: one failure ≠ whole job dies
   if (is.null(raw)) next
   saveRDS(raw[, keep], out, compress = "xz")               # 4. TRIM + COMPRESS to disk
 }
@@ -69,11 +69,11 @@ for (entity in entities) {
 
 Four habits that make it pleasant:
 
-1. **Trim to the columns you use** — the single biggest size win (NEON gives 72 columns; the app
+1. **Trim to the columns you use**: the single biggest size win (NEON gives 72 columns; the app
    needs ~33).
-2. **Resumable** — skip files that already exist, so a flaky 40-minute download you can just re-run.
-3. **Robust per item** — wrap each fetch in `tryCatch`; log and skip failures.
-4. **Compress** — `compress = "xz"` (slowest write, smallest file — fine for a build step).
+2. **Resumable**: skip files that already exist, so a flaky 40-minute download you can just re-run.
+3. **Robust per item**: wrap each fetch in `tryCatch`; log and skip failures.
+4. **Compress**: `compress = "xz"` (slowest write, smallest file, fine for a build step).
 
 "**Pull newer data if needed**" = delete the file(s) you want fresh and re-run (existing files are
 skipped), then redeploy. You can even schedule this (a GitHub Action / cron) to re-bundle monthly.
@@ -91,9 +91,9 @@ load_bundle <- function(id) {                    # read the file if it exists, e
 # in the load handler:
 b <- load_bundle(id)
 if (!is.null(b)) {
-  use(filter_window(b, start, end))              # INSTANT — from disk, filtered in-memory
+  use(filter_window(b, start, end))              # INSTANT: from disk, filtered in-memory
 } else {
-  use(fetch_live(id, start, end))                # FALLBACK — only when not bundled
+  use(fetch_live(id, start, end))                # FALLBACK: only when not bundled
 }
 ```
 
@@ -109,27 +109,27 @@ Two ideas that make it robust:
 
 ## Deploy: the files travel with the app
 
-The deploy bundles the `.rds` files alongside the code (here `scripts/deploy.R` adds
-`data/sites/*.rds` to the file list). Because they're committed to the repo, they're versioned with
+The deploy bundles the `.rds` files alongside the code (here `scripts/write_manifest.R` lists
+`data/sites/*.rds` in `manifest.json`, and Connect Cloud publishes that file set). Because they're committed to the repo, they're versioned with
 the code and reproducible. Keep raw downloads out of the bundle (`.gitignore` the neon cache /
-`filesToProcess`) — only the trimmed `.rds` ship.
+`filesToProcess`); only the trimmed `.rds` ship.
 
 ### ⚠ Rebuilt bundles do NOT go live until you republish
 
 On a git-backed host (Posit Connect Cloud), the running app serves the **published snapshot**, and
 `manifest.json` pins a **SHA/MD5 checksum per bundled file**. So rebuilding a `.rds` locally changes
 nothing in production, and a changed bundle whose checksum wasn't refreshed can even fail the deploy.
-This bit us once — bundles looked updated locally but the live app kept serving the old data until a
+This bit us once: bundles looked updated locally but the live app kept serving the old data until a
 republish. The required sequence after any data rebuild:
 
 1. stage and rebuild the complete expected bundle roster outside production
 2. validate schemas, keys, scientific fixtures, deterministic derived bytes, and offline boot
-3. generate the manifest in the pinned validator and promote that exact artifact—never hand-edit it
+3. generate the manifest in the pinned validator and promote that exact artifact; never hand-edit it
 4. review and merge the validated data/manifest candidate
 5. **republish the exact green merge** on Connect Cloud and record a semantic/browser receipt
 
 Miss step 3 or 5 and the deployed app silently keeps the stale data. (On a non-manifest host like
-shinyapps.io, there's no checksum step, but you still must redeploy — the bundle only updates on push.)
+shinyapps.io, there's no checksum step, but you still must redeploy: the bundle only updates on push.)
 
 ---
 
@@ -137,10 +137,10 @@ shinyapps.io, there's no checksum step, but you still must redeploy — the bund
 
 | Situation | Use this pattern? |
 | --- | --- |
-| Slow/rate-limited API, data changes slowly, read-only | ✅ Yes — ideal |
+| Slow/rate-limited API, data changes slowly, read-only | ✅ Yes, ideal |
 | Dataset (trimmed+compressed) fits in tens of MB | ✅ Yes |
-| Users need to write/save data | ❌ No — needs a real DB |
-| Data is gigabytes, or must be live-fresh | ❌ No — DB / warehouse / live query |
+| Users need to write/save data | ❌ No, needs a real DB |
+| Data is gigabytes, or must be live-fresh | ❌ No: DB / warehouse / live query |
 | Cross-language consumers | ✅ but use **parquet**, not `.rds` |
 
 ---
@@ -152,4 +152,4 @@ shinyapps.io, there's no checksum step, but you still must redeploy — the bund
 2. App: `load_bundle(id)` reads the file; **filter in memory**; **fall back** to live if missing.
 3. Commit the `.rds` files (they're the durable store) and include them in the deploy bundle.
 4. To refresh: delete the stale files, re-run the script, **regenerate the manifest, commit, and
-   republish** — on a git-backed/manifest host the live app keeps the old data until you do.
+   republish**: on a git-backed/manifest host the live app keeps the old data until you do.
