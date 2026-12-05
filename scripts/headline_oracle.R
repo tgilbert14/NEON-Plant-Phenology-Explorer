@@ -48,7 +48,14 @@ oracle_obs <- function(obs) {
   date[fill_dt] <- as.Date(sprintf("%d-01-01", yr[fill_dt])) + (doy[fill_dt] - 1)
   data.frame(id = as.character(obs$individualID), year = yr, date = date, doy = doy,
              phase = as.character(obs$phenophaseName), status = as.character(obs$status),
-             form = as.character(obs$growthForm), stringsAsFactors = FALSE)
+             form = as.character(obs$growthForm), sci = as.character(obs$scientificName),
+             stringsAsFactors = FALSE)
+}
+
+# Section 6: one taxon per plant (the first recorded scientificName; NA joins no species).
+oracle_plant_taxa <- function(o) {
+  first <- !duplicated(o$id)
+  stats::setNames(o$sci[first], o$id[first])
 }
 
 # Section 0, last bullet: one growth form per plant (the first recorded value).
@@ -277,12 +284,43 @@ oracle_greenup_bounds <- function(rows) {
        lo = if (is.finite(lo)) lo else NA_real_, hi = hi, status = status)
 }
 
+# Section 6 for the site: three stages (plant, then species with at least 3 plants,
+# then site), each species one vote.
+oracle_greenup_bounds_species <- function(rows, taxa) {
+  none <- list(value = NA_real_, lo = NA_real_, hi = NA_real_, status = "none")
+  if (nrow(rows) == 0) return(none)
+  lo_in <- ifelse(rows$left_censored, -Inf, rows$lo)
+  mid <- round(tapply(rows$greenup, rows$id, stats::median))
+  plo <- tapply(lo_in, rows$id, stats::median)
+  plo <- ifelse(is.finite(plo), round(plo), plo)
+  phi <- round(tapply(rows$hi, rows$id, stats::median))
+  ids <- names(mid)
+  sp <- unname(taxa[ids])
+  keep <- !is.na(sp) & nzchar(sp)
+  if (!any(keep)) return(none)
+  n_sp <- tapply(ids[keep], sp[keep], length)
+  ok <- names(n_sp)[n_sp >= 3]
+  if (!length(ok)) return(none)
+  use <- keep & sp %in% ok
+  s_mid <- round(tapply(mid[use], sp[use], stats::median))
+  s_lo <- tapply(plo[use], sp[use], stats::median)
+  s_lo <- ifelse(is.finite(s_lo), round(s_lo), s_lo)
+  s_hi <- round(tapply(phi[use], sp[use], stats::median))
+  value <- round(stats::median(s_mid))
+  hi <- round(stats::median(s_hi))
+  lo <- stats::median(s_lo)
+  if (is.finite(lo)) lo <- round(lo)
+  status <- if (lo == -Inf) "upper_bound" else if (hi - lo < 14) "point" else "range"
+  list(value = if (status %in% c("point", "range")) value else NA_real_,
+       lo = if (is.finite(lo)) lo else NA_real_, hi = hi, status = status)
+}
+
 # Section 6 for the site.
-oracle_greenup_summary <- function(gu, sup) {
+oracle_greenup_summary <- function(gu, sup, taxa) {
   if (nrow(sup) > 0 && all(sup$greenup_reason == "short_record")) {
     b <- list(value = NA_real_, lo = NA_real_, hi = NA_real_, status = "short_record")
   } else {
-    b <- oracle_greenup_bounds(gu[gu$year %in% sup$year[sup$greenup_reason == "supported"], ])
+    b <- oracle_greenup_bounds_species(gu[gu$year %in% sup$year[sup$greenup_reason == "supported"], ], taxa)
   }
   data.frame(median_greenup = b$value, greenup_lo = b$lo, greenup_hi = b$hi,
              greenup_status = b$status, stringsAsFactors = FALSE)
@@ -473,7 +511,7 @@ oracle_compute <- function(bundle) {
                        n_supported_years = sum(sup$greenup_reason == "supported"),
                        n_leaf_supported_years = sum(sup$leaf_reason == "supported"))
   row <- cbind(data.frame(site = site, stringsAsFactors = FALSE),
-               oracle_greenup_summary(gu, sup),
+               oracle_greenup_summary(gu, sup, oracle_plant_taxa(o)),
                oracle_leaf_summary(leaf$spans[leaf$spans$id %in% inds_ids, ], sup), counts)
   list(site = site, row = row, onsets = ons, greenup = gu, dropped = drop, support = sup,
        leaf = leaf$spans, inds = bundle$inds)

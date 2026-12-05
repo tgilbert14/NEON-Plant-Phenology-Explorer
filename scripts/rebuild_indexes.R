@@ -90,6 +90,13 @@ if (file.exists("scripts/build_search_index.R")) {
   source("scripts/build_search_index.R", local = new.env())
 }
 
+# rebuild the Atlas feed (data/annual_signals.rds) from the same committed
+# bundles and the site_index just written, so it stays in lockstep too
+if (file.exists("scripts/build_annual_signals.R")) {
+  cat("Rebuilding annual_signals.rds...\n")
+  source("scripts/build_annual_signals.R", local = new.env())
+}
+
 # refresh the lean manifest too (so a code/helper change deploys with the right
 # package set). write_manifest.R hard-gates neonUtilities/arrow/data.table.
 # Only when rsconnect is installed (it isn't in the slim refresh CI image); the
