@@ -83,7 +83,7 @@ its hi (the day of the 'yes' that closes the onset bracket).
 - A = the day numbers d of that plant's rows that year, for any phenophase, with status
   'yes' or 'no'.
 - R = the day numbers d of that plant's rows that year for phase P, whatever the status
-  ('uncertain' counts as recorded).
+  ('uncertain' counts as recorded, and so does a row with no status).
 - For each u in A with u < hi and u not in R: prev = the largest r in R with r < u, or
   min(A) when there is none; nxt = the smallest r in R with r > u (hi is in R, so it
   exists). If nxt - prev > 31 for any such u, phase_gap = TRUE; otherwise FALSE.
@@ -268,8 +268,8 @@ species is taken away. They gate nothing.
   re-applied. A refit with no species left is skipped. In a refit the anchor is that
   refit's v, or its hi when the site's status is upper_bound.
 - greenup_loyo_lo, greenup_loyo_hi = the lowest and highest refit anchor with one calendar
-  year's rows removed, over each calendar year that has a row. NA with fewer than 2 such
-  years.
+  year's rows removed, over each calendar year in which a voting species has a row. NA
+  with fewer than 2 such years.
 - greenup_loso_lo, greenup_loso_hi = the same with one voting species removed, over each
   voting species. NA with fewer than 2 voting species.
 - leaf_loyo_lo, leaf_loyo_hi = the lowest and highest section 8 value with one calendar
@@ -347,11 +347,12 @@ species. Points use every plant in obs.
   or more leaf-active days) or "down".
 - Returned: verdict, reason (NA unless "depends"), slope, lo, hi, slope_all, lo_all,
   hi_all, ny = Y, n_species = S, n_points = N, species_min and species_max (the fewest and
-  most points in one of W's years), n_left_out = the number of hollow points, loyo_same =
-  the one-year-out fits that exclude zero on W's side, loyo_n = Y. For "too_short": ny,
-  n_species, n_points, species_min, species_max and n_left_out are still those of W's
-  first step (0, 0, 0, NA, NA when no species is kept); every slope and interval is NA and
-  loyo_same and loyo_n are 0. With no points at all, n_left_out is 0 as well.
+  most points in one of W's years), n_left_out = the number of hollow points among all
+  the points (whatever the verdict; 0 with no points), loyo_same = the number of
+  one-year-out fits that exclude zero on the side W does, and 0 when W does not exclude
+  zero, loyo_n = Y. For "too_short": ny, n_species, n_points, species_min and species_max
+  are still those of W's first step (0, 0, 0, NA, NA when no species is kept); every slope
+  and interval is NA and loyo_same and loyo_n are 0.
 - Computed at run time from the bundle's green-up trend table and from the leaf points;
   nothing is stored. The oracle builds its own points and recomputes the verdict for
   every site and both metrics: verdict, reason and counts equal; slope, lo and hi within
