@@ -24,8 +24,8 @@
 # (skip_download-safe: reads only committed bundles, never NEON.)
 # ===========================================================================
 suppressWarnings(suppressMessages({ library(dplyr); library(tibble) }))
-if (dir.exists("C:/Users/tsgil/OneDrive/Documents/VGS - R/NEON-Plant-Phenology"))
-  setwd("C:/Users/tsgil/OneDrive/Documents/VGS - R/NEON-Plant-Phenology")
+# Run from the repository root (rebuild_indexes.R and bundle_phe_data.R source
+# this file from there; so do the CI and refresh workflows).
 source("R/site_metadata.R")     # neon_sites (name/state)
 
 `%||%` <- function(a, b) if (is.null(a) || length(a) == 0) b else a

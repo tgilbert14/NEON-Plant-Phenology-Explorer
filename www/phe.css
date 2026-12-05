@@ -573,6 +573,17 @@
 .select-panel .sp-field .form-control,
 .select-panel .sp-field .form-select,
 .select-panel .sp-field .selectize-input { min-height: 44px; }
+/* Side by side, the Site box holds the longest text ("SRER · Santa Rita Experimental
+   Range"), so it takes the spare width, and a name that still does not fit ends in an
+   ellipsis instead of wrapping to two lines and knocking the three labels out of line.
+   Stacked on a phone, a long name may wrap. */
+@media (min-width: 561px) {
+  .select-panel .sp-row > .sp-field-wide { flex-basis: 220px; }
+  .select-panel .sp-row > .sp-field:last-child { flex: 3 1 220px; }
+  .select-panel .sp-field .selectize-control.single .selectize-input > .item {
+    max-width: calc(100% - 1.75rem); overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; vertical-align: middle; }
+}
 .select-panel .sp-load { width: 100%; min-height: 48px; margin-top: 14px; }
 .select-panel .site-bio { margin: 12px 0 4px; }
 @media (max-width: 560px) {
@@ -640,4 +651,13 @@ table.dataTable td .search-go-btn { margin: 0; }
 @media (max-width: 560px) {
   .search-mode-wrap .radio-inline, .search-mode-wrap .form-check-inline {
     display: block; margin: 6px 0; }
+}
+
+/* ---- Picker map legend ------------------------------------------------- */
+/* The legend is a key, not a control: let a tap fall through to the site dots
+   under it. On a phone it covered most of the contiguous sites, so it is also
+   drawn smaller there. */
+#nationalMap .info.legend { pointer-events: none; }
+@media (max-width: 575.98px) {
+  #nationalMap .info.legend { transform: scale(.72); transform-origin: right bottom; }
 }

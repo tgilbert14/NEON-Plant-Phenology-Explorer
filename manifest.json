@@ -1066,7 +1066,7 @@
         "Maintainer": "Jennifer Bryan <jenny@posit.co>",
         "Repository": "RSPM",
         "Date/Publication": "2026-04-17 05:11:01 UTC",
-        "Built": "R 4.5.0; x86_64-pc-linux-gnu; 2026-08-12 19:36:33 UTC; unix",
+        "Built": "R 4.5.0; x86_64-pc-linux-gnu; 2026-12-01 16:28:07 UTC; unix",
         "RemoteType": "standard",
         "RemotePkgRef": "glue",
         "RemoteRef": "glue",
@@ -1921,11 +1921,13 @@
         "Repository": "RSPM",
         "Date/Publication": "2026-01-24 07:50:02 UTC",
         "Built": "R 4.5.0; ; 2026-01-25 04:20:21 UTC; unix",
+        "RemotePkgRef": "plotly@4.12.0",
         "RemoteType": "standard",
-        "RemotePkgRef": "plotly",
+        "RemoteEtag": "\"2b86a27ac15ccedc2fe02d5d3e0d0f5f\"",
+        "RemotePackaged": "TRUE",
         "RemoteRef": "plotly",
         "RemoteRepos": "https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15",
-        "RemotePkgPlatform": "x86_64-pc-linux-gnu-ubuntu-22.04",
+        "RemotePkgPlatform": "source",
         "RemoteSha": "4.12.0"
       }
     },
@@ -3129,11 +3131,13 @@
         "Repository": "RSPM",
         "Date/Publication": "2026-07-13 10:00:02 UTC",
         "Built": "R 4.5.0; x86_64-pc-linux-gnu; 2026-07-14 04:56:24 UTC; unix",
+        "RemotePkgRef": "zip@3.0.1",
         "RemoteType": "standard",
-        "RemotePkgRef": "zip",
+        "RemoteEtag": "\"d6e958f14d1afb61ecd3a5a01201ed90\"",
+        "RemotePackaged": "TRUE",
         "RemoteRef": "zip",
         "RemoteRepos": "https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15",
-        "RemotePkgPlatform": "x86_64-pc-linux-gnu-ubuntu-22.04",
+        "RemotePkgPlatform": "source",
         "RemoteSha": "3.0.1"
       }
     }
@@ -3302,13 +3306,13 @@
       "checksum": "fe7ea4545c9ced07d129d3c6e650be0b"
     },
     "server.R": {
-      "checksum": "7a83c9a8b1f37b9e8ee5d2ae9dba5d37"
+      "checksum": "7dc95a41e71380af5a037ef629b64c33"
     },
     "ui.R": {
-      "checksum": "1e8339cb40bcbf390c287e2ac4ca8971"
+      "checksum": "9aa018fa42749c3adb67a2369fdd713f"
     },
     "www/app.js": {
-      "checksum": "f2e731340844fcb73ea50af7adc2aa29"
+      "checksum": "aa21476d3416c3835c0224fd9d54852a"
     },
     "www/assets/phenology-seasonal-hero-v1.jpg": {
       "checksum": "a1ff19e6b66d367010c2c8314bd0aa27"
@@ -3317,10 +3321,10 @@
       "checksum": "d0fbbc57d7dd3732c1319c19b4cd59fa"
     },
     "www/phe.css": {
-      "checksum": "6de19c3f8e985198e89b5c1acf3cdeaa"
+      "checksum": "19439924be9d598b68f0b96862930475"
     },
     "www/pincards.js": {
-      "checksum": "ee222a9756670ed52597306ee1fcd7c8"
+      "checksum": "4774c0441b7766e5ac2e569dddaf9ff8"
     },
     "www/styles.css": {
       "checksum": "b659db71cb589c4b83a944add45f2928"

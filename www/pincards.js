@@ -277,8 +277,9 @@
       var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">' +
         '<foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:' + width + 'px;height:' + height + 'px;background:' + opts.backgroundColor + '">' +
         markup + '</div></foreignObject></svg>';
-      var blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
-      var blobUrl = URL.createObjectURL(blob);
+      // A data: URL, not a blob: URL. Chromium and WebKit taint the canvas when a
+      // foreignObject SVG is loaded from a blob: URL, so toDataURL() threw and every
+      // save ended in the error toast (Firefox was the only browser that worked).
       var image = new Image();
       image.onload = function () {
         try {
@@ -289,12 +290,11 @@
           ctx.scale(ratio, ratio);
           ctx.fillStyle = opts.backgroundColor; ctx.fillRect(0, 0, width, height);
           ctx.drawImage(image, 0, 0, width, height);
-          URL.revokeObjectURL(blobUrl);
           resolve(canvas.toDataURL("image/png"));
-        } catch (err) { URL.revokeObjectURL(blobUrl); reject(err); }
+        } catch (err) { reject(err); }
       };
-      image.onerror = function () { URL.revokeObjectURL(blobUrl); reject(new Error("local PNG renderer failed")); };
-      image.src = blobUrl;
+      image.onerror = function () { reject(new Error("local PNG renderer failed")); };
+      image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
     });
   }
   var saving = false;
@@ -310,7 +310,7 @@
     setTimeout(function () {
       localPng(node, { pixelRatio: 2, backgroundColor: bgColor() })
         .then(function (url) { downloadUrl(url, name); toastDone("Saved ✓"); })
-        .catch(function () { toastDone("Render failed — try again", true); })
+        .catch(function () { toastDone("Could not save the image. Try again.", true); })
         .then(function () { saving = false; });
     }, 90);
   }

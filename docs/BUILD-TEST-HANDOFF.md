@@ -4,6 +4,94 @@ This is the durable cross-session record for the application, its scientific
 contract, generated data, release state, and publication evidence. Read it before
 work and re-read the latest entry immediately before appending or revising it.
 
+## 2026-12-04 17:35:32 MST - [Claude] December polish pass, draft PR from `polish/2026-12-cleanup`
+
+- Scope: a separate worktree on branch `polish/2026-12-cleanup`, cut from
+  `origin/master` `b6bc165`. Nothing was merged, dispatched or pushed to
+  `master`; the owner's clone was only fetched. No bundle, index, estimator, QC
+  rule, threshold, schema or Driver artifact changed. `manifest.json` is the
+  validator's own artifact, promoted byte for byte (see CI drift below).
+- Environment: macOS, R 4.5.2, shiny 1.14.0, bslib 0.12.0, leaflet 2.2.3,
+  plotly 4.12.1, dplyr 1.2.1; Playwright 1.62.1 Chromium (WebKit and Firefox for
+  the PNG-save probe); the app on `127.0.0.1:7413` started with
+  `Rscript -e 'shiny::runApp(".", port = 7413, launch.browser = FALSE)'`.
+- Fixed: page `title` and `lang` (the stray `window_title`/`fillable` arguments
+  had landed on `<body>`); the hard-coded Windows `setwd()` in
+  `scripts/build_search_index.R`; plant-card and Onset Lab PNG saves, which
+  failed in Chromium and WebKit because a `blob:` foreignObject SVG taints the
+  canvas (now a `data:` URL); the picker opens on the lower 48 with Arizona and
+  SRER pre-selected, and its legend no longer swallows taps; the picker popup
+  closes on load and on "change site"; Overview story lines; NaN ticks on a
+  one-value Map legend; QC flags open with Enter and Space; em dashes in the
+  cover, poster and UI strings (placeholders are en dashes); search scope and
+  loading copy; in-chart captions clipped or overlapping; the QC all-clear that
+  contradicted an info note under it; "monitor Acer rubrum L.."; metric menus
+  and the Site box that wrapped to two lines. The refresh publisher now warns in
+  the run summary when it replaces a waiting review candidate (ported from Small
+  Mammal). Retired `scripts/deploy.R` (shinyapps.io) and the spent ALTREP repair
+  script; `.gitignore` covers `rsconnect/`. README rewritten with a seven-step
+  walkthrough and eleven screenshots in `assets/` (not in the manifest).
+- Gates, run locally after the manifest promotion (`c815e60`): R parse,
+  `node --check` (app.js, pincards.js), `check_custom_message_handlers.mjs` (5
+  handlers), `check_cover.mjs`, `bash -n scripts/post_deploy_smoke.sh`,
+  `test_bundle_identity.R` (11/11), `test_helpers.R` (11/11), the offline
+  source check and `verify_bundle.R` ("46 bundles, indexes, demo, and exact
+  manifest") all passed. `actionlint` reports one shellcheck SC2034 warning (an unused
+  `attempt` loop variable in the publisher), also present on `master`. The suite
+  lint went from RED (L1 title/lang, L12 local paths, L6/L14 em dashes) to
+  YELLOW: L10 copied-chrome headers and L13 below remain.
+- Browser walk at `462c24e` (no runtime file changed after it; desktop 1440 px
+  on SRER, HARV, STER; phone 375 px on SRER, STER): the tab reads "NEON Plant
+  Phenology Explorer", `lang="en"`, the picker opens on AZ/SRER, every tab
+  settles in under 1 s, no zero-width widget, no horizontal
+  overflow, the map click and the sidebar sync (contract B) hold on every site,
+  and every download returns a non-empty file (analysis zip, report card CSV,
+  Onset Lab PNG, plant-card PNG, history CSV, QC report and per-flag CSVs). The
+  one console error left is Leaflet 1.3.1's `_leaflet_pos` on the Map tab of the
+  second site loaded in a session (benign, pre-existing). The Shiny log has no
+  warnings. The walk's second species search in one session timed out: a
+  single-select box with a value ignores typing until Backspace clears it (stock
+  selectize; the sidebar State box does the same), not a regression.
+- Not changed, for the lead: (1) `individual_summary()` reassigns `greenup`,
+  `flower`, `leaf_off` and `leaf_active` inside `summarise()` before the
+  `*_n_years` counts read them, so those counts are 0 or 1 instead of the number
+  of years (SRER 33 of 219 plants and HARV 181 of 216 have a green-up median from
+  2 or more years; STER none); the medians and `n_years` are unaffected, and the
+  bundles carry the same values. (2) The green-up year-outlier warn flag compares
+  linear day of year, so a late-December green-up reads as "336 days later":
+  13 of 57 flags at SJER, 2 of 9 at SRER and 1 of 36 at DSNY are year-boundary
+  wraps. (3) The leaf-active banner on Across sites hard-codes R² 0.17 and SRER
+  266 days; the bundles give 0.15 (p 0.26) and 268. (4) Search lists a species
+  at a site only with 3 or more green-up plants, so SRER's three most-tagged
+  species are not findable there (now said in the Search info note).
+- Review branch `automation/plant-phenology-data-refresh` (`e5c7546`, 1 ahead of
+  `master`): the same row multisets in a different order and byte-identical
+  indexes, so no new data. Verdict: close it; do not merge.
+- CI drift: the first run on this PR (`47455778565`) failed in the manifest
+  writer, "Can't re-install packages installed from source: shiny". The validator
+  listed live CRAN next to the 2026-07-15 snapshot, so the unpinned `shiny` and
+  `rsconnect` resolved to CRAN's newer source builds, 1.15.0 and 1.12.0 (the
+  snapshot has 1.14.0 and 1.10.1). CI on `master` and the refresh
+  `build_candidate` job use the same setup and should fail the same way until
+  this merges (not run). Per the lead's suite ruling, `setup-r` now takes the
+  snapshot as its CRAN mirror in both places and both package caches moved to new
+  keys (`plant-phenology-geo-closure-v3`, `plant-phenology-refresh-geo-closure-v3`);
+  pak 0.11.1 on this Mac then resolves shiny 1.14.0 and rsconnect 1.10.1. No
+  package is pinned. Exception, for the lead: the R 4.1.1 fetch job keeps live
+  CRAN, because its 2024-12-31 lane holds neonUtilities 2.4.3 (pak resolves 2.4.3
+  there without live CRAN, 4.1.1 with it), older than the token-aware 4.x.
+- Manifest: run `47459052315` (head `462c24e`) passed every gate up to the
+  intended byte-match stop. Its artifact
+  `plant-phenology-manifest-462c24e82274e85039b94c402ee691d68e2d82ca` is promoted
+  byte for byte in `c815e60`. Next to the old manifest it changes the five edited
+  runtime checksums, glue's `Built` stamp (Posit rebuilt the binary in the
+  snapshot on 2026-12-01) and pak install metadata on plotly 4.12.0 and zip 3.0.1,
+  same versions; shiny 1.14.0, terra 1.8-50, no neonUtilities. The run's derived
+  indexes and KONA bundle equal the committed bytes.
+- Next action: a green `ci.yml` run on the final head, then the lead's review.
+  After a merge, close the waiting review branch and decide the fetch job's lane
+  before the January first-week refresh.
+
 ## 2026-08-05 19:37:36 MST - [Codex] pinned release-byte promotion
 
 - Draft PR #11 validated exact source head
