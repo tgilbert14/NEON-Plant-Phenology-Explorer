@@ -2,7 +2,7 @@ name: Propose NEON plant-phenology refresh
 
 # R 4.1.1 fetches into an empty raw staging area. A separate pinned R 4.5.2
 # validator builds all 46 bundles, indexes, tests, manifest, and offline app. Only
-# the final job can write, and it publishes a review branch—never master.
+# the final job can write, and it publishes a review branch, never master.
 
 on:
   schedule:
@@ -172,10 +172,14 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      # The dated snapshot is also the CRAN mirror, so an unpinned package cannot
+      # resolve to a newer live-CRAN source build that the manifest lane lacks.
+      # The fetch job above is unchanged: neonUtilities never enters the manifest.
       - uses: r-lib/actions/setup-r@d3c5be51b12e724e68f33216ca3c148b66d5f0b6 # v2
         with:
           r-version: '4.5.2'
           use-public-rspm: false
+          cran: ${{ env.RSPM }}
 
       - name: Install pinned build and runtime closure
         uses: r-lib/actions/setup-r-dependencies@d3c5be51b12e724e68f33216ca3c148b66d5f0b6 # v2
