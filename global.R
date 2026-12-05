@@ -53,6 +53,7 @@ add_suite_basemap <- function(map, basemap = "light_all", noWrap = FALSE) {
 
 source("R/site_metadata.R", local = FALSE)
 source("R/phe_helpers.R", local = FALSE)
+source("R/sampling_notes.R", local = FALSE)
 source("R/codebook.R", local = FALSE)
 
 NEON_DPID <- "DP1.10055.001"   # Plant phenology observations
@@ -103,7 +104,8 @@ site_table <- if (length(BUNDLED)) {
   want <- intersect(c("n_individuals","n_species","n_obs","dominant_form","median_greenup","median_leaf_active","n_plots","gu_share","median_visit_interval",
                       "greenup_lc_share","greenup_fallback_share","n_supported_years","n_years_watched",
                       "greenup_hi","greenup_lo","greenup_status","greenup_autumn_forms",
-                      "greenup_carry_forms","greenup_carry_share",
+                      "greenup_carry_forms","greenup_carry_share","greenup_n_species","roster_change_year","plants_watched_median",
+                      "greenup_first_roster","greenup_first_n_species","greenup_later_roster","greenup_later_n_species",
                       "leaf_active_hi","leaf_active_status","leaf_edge_share","uncertain_share"), names(SITE_INDEX))
   cbind(m, SITE_INDEX[match(m$site, SITE_INDEX$site), want, drop = FALSE])
 } else neon_sites[0, ]
@@ -111,9 +113,12 @@ site_table <- if (length(BUNDLED)) {
 # Within-species latitude fits, computed ONCE at boot from national_onsets (hk):
 # green-up over n_years, leaf-active over leaf_n_years. Each is NULL when no
 # species spans enough sites with three or more seasons; the server guards that.
-WS_GREENUP <- tryCatch(within_species_gradient(NATIONAL_ONSETS), error = function(e) NULL)
+# the four sites NEON dropped after 2017 (R/sampling_notes.R) never enter a fit
+NO_FIT <- if (!is.null(NATIONAL_ONSETS) && "site" %in% names(NATIONAL_ONSETS))
+  NATIONAL_ONSETS[!(NATIONAL_ONSETS$site %in% DISCONTINUED_SITES), , drop = FALSE] else NATIONAL_ONSETS
+WS_GREENUP <- tryCatch(within_species_gradient(NO_FIT), error = function(e) NULL)
 # leaf-active: a site value that is only a lower bound is left out of the fit
-WS_LEAF <- tryCatch(within_species_gradient(NATIONAL_ONSETS, value = "leaf_active", years = "leaf_n_years",
+WS_LEAF <- tryCatch(within_species_gradient(NO_FIT, value = "leaf_active", years = "leaf_n_years",
                                             bound = "leaf_active_lower_bound"),
                     error = function(e) NULL)
 # Disclose a site's share of 'uncertain' status records at or above this (iris).

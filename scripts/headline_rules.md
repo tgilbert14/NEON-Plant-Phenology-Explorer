@@ -103,14 +103,26 @@ Use every obs row with a finite dayOfYear (all phenophases and all statuses, inc
   "low_effort" overrides late_start; "short_record" overrides everything when short.
   greenup_supported and leaf_supported mean reason == "supported".
 
-## 6. Site green-up summary (two-stage bounds)
+## 6. Site green-up summary (three-stage bounds, each species one vote)
 
 Rows: plant-years with greenup_supported and a green-up, for every plant in obs (listed in
 inds or not).
 - Per plant: mid = round(median(greenup)); lo = median(lo, with left-censored plant-years
   set to -Inf), rounded when finite; hi = round(median(hi)).
-- Site: value = round(median of the plants' mid); hi = round(median of the plants' hi);
-  lo = median of the plants' lo, rounded when finite.
+- A plant's species is the scientificName on its obs rows (constant per plant); a plant
+  with no scientificName joins no species.
+- Per species with at least 3 plants in the rows: mid = round(median of its plants' mid);
+  hi = round(median of its plants' hi); lo = median of its plants' lo, rounded when finite.
+  Species with fewer plants are left out.
+- Site: value = round(median of the species' mid); hi = round(median of the species' hi);
+  lo = median of the species' lo, rounded when finite. With no species left, "none".
+
+Amended 2026-12-04 (effort audit, lead's fix 2). NEON replaced most of the watched plants
+partway through the record (3 species with about 30 plants each, then about 20 species
+with about 5 each), so a median over plants let the three first-roster species outvote
+the rest and mixed the two rosters (WOOD: first roster day 80, species added later day
+128). The plant stage, the brackets and the status rule are unchanged. Section 10 (one
+species at a time) keeps the two-stage form, which is the same rule for a single species.
 - Status: "short_record" when every year is short_record (this overrides "none");
   otherwise "none" when there are no rows; otherwise "upper_bound" when lo is -Inf,
   "point" when hi - lo < 14, else "range".

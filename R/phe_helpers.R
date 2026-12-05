@@ -606,9 +606,22 @@ greenup_fallback_share <- function(ind_s) {
 # published whenever there are rows (it is the "or earlier" day of an upper bound).
 greenup_bounds <- function(k) {
   none <- list(value = NA_real_, lo = NA_real_, hi = NA_real_, status = "none", n_plants = 0L)
-  if (is.null(k) || !nrow(k)) return(none)
+  per <- greenup_plant_bounds(k)
+  if (!nrow(per)) return(none)
+  value <- round(stats::median(per$mid)); hi <- round(stats::median(per$hi))
+  lo <- stats::median(per$lo); if (is.finite(lo)) lo <- round(lo)
+  status <- greenup_bound_status(lo, hi)
+  list(value = if (status %in% c("point", "range")) value else NA_real_,
+       lo = if (is.finite(lo)) lo else NA_real_, hi = hi, status = status, n_plants = nrow(per))
+}
+# Stage one of every green-up summary: one row per plant with mid = rounded median
+# green-up, lo = median last 'no' (a left-censored or missing lo counts as -Inf;
+# rounded when finite) and hi = rounded median first 'yes'.
+greenup_plant_bounds <- function(k) {
+  empty <- tibble::tibble(individualID = character(), mid = numeric(), lo = numeric(), hi = numeric())
+  if (is.null(k) || !nrow(k)) return(empty)
   k <- k[is.finite(k$greenup), , drop = FALSE]
-  if (!nrow(k)) return(none)
+  if (!nrow(k)) return(empty)
   k$lo_b <- ifelse(k$left_censored %in% TRUE | !is.finite(k$greenup_lo), -Inf, k$greenup_lo)
   per <- k %>% dplyr::group_by(.data$individualID) %>%
     dplyr::summarise(mid = round(stats::median(.data$greenup)),
@@ -616,11 +629,149 @@ greenup_bounds <- function(k) {
                      hi = round(stats::median(.data$greenup_hi)),
                      .groups = "drop")
   per$lo <- ifelse(is.finite(per$lo), round(per$lo), per$lo)
-  value <- round(stats::median(per$mid)); hi <- round(stats::median(per$hi))
-  lo <- stats::median(per$lo); if (is.finite(lo)) lo <- round(lo)
-  status <- if (!is.finite(lo)) "upper_bound" else if (hi - lo < BOUND_POINT_TOL) "point" else "range"
+  per
+}
+greenup_bound_status <- function(lo, hi)
+  if (!is.finite(lo)) "upper_bound" else if (hi - lo < BOUND_POINT_TOL) "point" else "range"
+
+# ---------------------------------------------------------------------------
+# Species-equal site green-up (effort audit 2026-12-04, scripts/headline_rules.md
+# section 6). NEON replaced most of the watched plants partway through the record:
+# 3 species with about 30 plants each, then about 20 species with about 5 each
+# (2021 at most sites). A median over plants lets the three first-roster species
+# outvote the rest and mixes the two rosters (WOOD: first roster day 80, species
+# added later day 128). So each species gets one vote: a species' day is the
+# median over its plants of each plant's own median (greenup_plant_bounds, the
+# same supported years, brackets and censoring as before), and the site's day is
+# the median over species with at least SPECIES_MIN_PLANTS plants with a value.
+# lo and hi go through the same two medians, so lo <= value <= hi still holds and
+# the point / range / upper-bound states keep their rules.
+# ---------------------------------------------------------------------------
+SPECIES_MIN_PLANTS <- 3L
+# taxa: a data frame with individualID and scientificName (one row per plant; a
+# plant with no scientificName joins no species). Returns the greenup_bounds()
+# list plus n_species (species behind the value) and value_raw, the species-equal
+# median before the status rule withholds it (the yearly feed's anchor).
+greenup_bounds_species <- function(k, taxa, min_plants = SPECIES_MIN_PLANTS) {
+  none <- list(value = NA_real_, lo = NA_real_, hi = NA_real_, status = "none", n_plants = 0L,
+               n_species = 0L, value_raw = NA_real_)
+  per <- greenup_plant_bounds(k)
+  if (!nrow(per)) return(none)
+  per$sp <- as.character(taxa$scientificName[match(per$individualID, taxa$individualID)])
+  per <- per[!is.na(per$sp) & nzchar(per$sp), , drop = FALSE]
+  if (!nrow(per)) return(none)
+  sp <- per %>% dplyr::group_by(.data$sp) %>%
+    dplyr::summarise(n = dplyr::n(), mid = round(stats::median(.data$mid)),
+                     lo = stats::median(.data$lo), hi = round(stats::median(.data$hi)), .groups = "drop")
+  sp <- sp[sp$n >= min_plants, , drop = FALSE]
+  if (!nrow(sp)) return(none)
+  sp$lo <- ifelse(is.finite(sp$lo), round(sp$lo), sp$lo)
+  value <- round(stats::median(sp$mid)); hi <- round(stats::median(sp$hi))
+  lo <- stats::median(sp$lo); if (is.finite(lo)) lo <- round(lo)
+  status <- greenup_bound_status(lo, hi)
   list(value = if (status %in% c("point", "range")) value else NA_real_,
-       lo = if (is.finite(lo)) lo else NA_real_, hi = hi, status = status, n_plants = nrow(per))
+       lo = if (is.finite(lo)) lo else NA_real_, hi = hi, status = status,
+       n_plants = sum(sp$n), n_species = nrow(sp), value_raw = value)
+}
+# One plant per row with its scientificName, from obs (constant per plant in the
+# committed bundles).
+plant_taxa <- function(obs) {
+  d <- obs[!duplicated(obs$individualID), c("individualID", "scientificName"), drop = FALSE]
+  tibble::tibble(individualID = as.character(d$individualID), scientificName = as.character(d$scientificName))
+}
+
+# ---------------------------------------------------------------------------
+# The roster change, measured. The first year a site watched more than
+# ROSTER_CHANGE_MIN_SPECIES species (NEON's Phase II, user guide section 3.2 and
+# Table 1). NA where the site never did (TEAK keeps 5 species; the four sites
+# NEON dropped after 2017).
+# ---------------------------------------------------------------------------
+ROSTER_CHANGE_MIN_SPECIES <- 5L
+plants_by_year <- function(obs) {
+  d <- obs[is.finite(obs$year), c("year", "individualID", "scientificName"), drop = FALSE]
+  if (!nrow(d)) return(tibble::tibble(year = integer(), plants = integer(), species = integer()))
+  d <- d[!duplicated(d[c("year", "individualID")]), , drop = FALSE]
+  d %>% dplyr::group_by(.data$year) %>%
+    dplyr::summarise(plants = dplyr::n_distinct(.data$individualID),
+                     species = dplyr::n_distinct(.data$scientificName[!is.na(.data$scientificName)]),
+                     .groups = "drop") %>%
+    dplyr::mutate(year = as.integer(.data$year), plants = as.integer(.data$plants),
+                  species = as.integer(.data$species))
+}
+roster_change_year <- function(obs, py = plants_by_year(obs)) {
+  y <- py$year[py$species > ROSTER_CHANGE_MIN_SPECIES]
+  if (length(y)) as.integer(min(y)) else NA_integer_
+}
+# Which roster each plant belongs to: "first roster" when it was watched in any
+# year before the change, else "added later"; NA at a site with no change.
+plant_roster <- function(obs, change = roster_change_year(obs)) {
+  ids <- sort(unique(as.character(obs$individualID)), method = "radix")
+  if (is.na(change)) return(stats::setNames(rep(NA_character_, length(ids)), ids))
+  early <- unique(as.character(obs$individualID[obs$year < change]))
+  stats::setNames(ifelse(ids %in% early, "first roster", "added later"), ids)
+}
+# Species of the first roster: every species watched before the change.
+first_roster_species <- function(obs, change = roster_change_year(obs)) {
+  if (is.na(change)) return(character(0))
+  sort(unique(as.character(obs$scientificName[obs$year < change & !is.na(obs$scientificName)])), method = "radix")
+}
+
+# Effort per year, measured from obs, for the "How this site was sampled" view:
+# plants and species watched, visit dates January to June, and the usual days
+# between spring visits (median gap between a plant's consecutive visit dates
+# when the later one falls in March to June, gaps of 60 days or less).
+sampling_effort_by_year <- function(obs) {
+  py <- plants_by_year(obs)
+  d <- obs[!is.na(obs$date) & is.finite(obs$year), c("individualID", "year", "date"), drop = FALSE]
+  if (!nrow(d)) return(dplyr::mutate(py, visit_dates_jan_jun = integer(), spring_gap_days = numeric()))
+  d$date <- as.Date(d$date)
+  d <- d[!duplicated(d[c("individualID", "date")]), , drop = FALSE]
+  d <- d[order(d$individualID, d$date, method = "radix"), , drop = FALSE]
+  mon <- as.integer(format(d$date, "%m"))
+  vd <- tapply(d$date[mon <= 6L], d$year[mon <= 6L], function(x) length(unique(x)))
+  same <- c(FALSE, d$individualID[-1] == d$individualID[-nrow(d)] & d$year[-1] == d$year[-nrow(d)])
+  gap <- c(NA_real_, as.numeric(diff(d$date)))
+  ok <- same & is.finite(gap) & gap > 0 & gap <= 60 & mon >= 3L & mon <= 6L
+  gp <- tapply(gap[ok], d$year[ok], stats::median)
+  py$visit_dates_jan_jun <- as.integer(ifelse(is.na(vd[as.character(py$year)]), 0L, vd[as.character(py$year)]))
+  py$spring_gap_days <- as.numeric(gp[as.character(py$year)])
+  py
+}
+
+# The visit cadence badge, one value per period instead of one median over every
+# year: the first-roster years, the later years, and from the year spring visits
+# moved to weekly where they did (weekly_year from SAMPLING_NOTES). Each value is
+# visit_interval_days() on that period's rows. Returns a data frame of
+# label (for example "2016 to 2020"), from, to, days (NA when too few visits).
+visit_interval_periods <- function(obs, change = roster_change_year(obs), weekly_year = NA_integer_) {
+  yrs <- sort(unique(as.integer(obs$year[is.finite(obs$year)])))
+  if (!length(yrs)) return(data.frame(label = character(), from = integer(), to = integer(), days = numeric()))
+  cuts <- sort(unique(c(min(yrs), change[is.finite(change) & change > min(yrs)],
+                        weekly_year[is.finite(weekly_year) & weekly_year > min(yrs)])))
+  out <- lapply(seq_along(cuts), function(i) {
+    from <- cuts[i]; to <- if (i < length(cuts)) cuts[i + 1L] - 1L else max(yrs)
+    in_p <- yrs[yrs >= from & yrs <= to]
+    if (!length(in_p)) return(NULL)
+    from <- min(in_p); to <- max(in_p)
+    data.frame(label = if (from == to) as.character(from) else sprintf("%d to %d", from, to),
+               from = from, to = to,
+               days = visit_interval_days(obs[obs$year >= from & obs$year <= to, , drop = FALSE]),
+               stringsAsFactors = FALSE)
+  })
+  do.call(rbind, out)
+}
+# "about every 4 days in 2016 to 2020, every 7 days from 2023" (NULL when none)
+visit_interval_phrase <- function(per) {
+  if (is.null(per) || !nrow(per)) return(NULL)
+  per <- per[is.finite(per$days), , drop = FALSE]
+  if (!nrow(per)) return(NULL)
+  # periods that round to the same interval read as one
+  if (nrow(per) == 1L || length(unique(round(per$days))) == 1L)
+    return(sprintf("about every %s days", format(round(per$days[1]), trim = TRUE)))
+  last <- nrow(per)
+  parts <- vapply(seq_len(last), function(i) sprintf("%s days %s", format(round(per$days[i]), trim = TRUE),
+    if (i == last) sprintf("from %d", per$from[i]) else paste("in", per$label[i])), "")
+  paste0("about every ", paste(parts, collapse = ", "))
 }
 # plain-words headline for a green-up summary (value, lo, hi, status from
 # greenup_bounds(), plus "short_record"): a point names the value, a range its
@@ -1139,12 +1290,29 @@ site_phe_summary <- function(obs, inds, meta, ind_s = NULL) {
   if (is.null(ind_s)) ind_s <- individual_summary(obs, inds)
   ko <- key_onsets(obs); sup <- site_year_support(obs, gu = ko)
   sp <- species_level_only(inds)
-  # green-up bounds over supported plant-years: value is the median of the
-  # per-plant medians in ind_s, hi the median first 'yes', lo the median last
-  # 'no', and value lies between them. A site with too few seasons is short_record.
-  bnd <- greenup_bounds(if (!is.null(ko)) ko[ko$greenup_supported %in% TRUE, , drop = FALSE] else NULL)
+  # green-up bounds over supported plant-years, each species one vote
+  # (greenup_bounds_species): value is the median over species of each species'
+  # median per-plant green-up, hi and lo the same two medians of the first 'yes'
+  # and last 'no', and value lies between them. A site with too few seasons is
+  # short_record.
+  taxa <- plant_taxa(obs)
+  ksup <- if (!is.null(ko)) ko[ko$greenup_supported %in% TRUE, , drop = FALSE] else NULL
+  bnd <- greenup_bounds_species(ksup, taxa)
   short <- nrow(sup) > 0L && all(sup$greenup_reason == "short_record")
-  if (short) bnd <- list(value = NA_real_, lo = NA_real_, hi = NA_real_, status = "short_record", n_plants = 0L)
+  if (short) bnd <- list(value = NA_real_, lo = NA_real_, hi = NA_real_, status = "short_record", n_plants = 0L,
+                         n_species = 0L, value_raw = NA_real_)
+  # the two rosters side by side (the same rule within each): species watched
+  # before the roster change, and species added at or after it
+  py <- plants_by_year(obs); change <- roster_change_year(obs, py)
+  first_sp <- first_roster_species(obs, change)
+  roster_lab <- function(keep) {
+    if (short || is.na(change) || is.null(ksup)) return(list(label = NA_character_, n = 0L))
+    b <- greenup_bounds_species(ksup[ksup$individualID %in% taxa$individualID[keep], , drop = FALSE], taxa)
+    if (b$status == "none") return(list(label = NA_character_, n = 0L))
+    list(label = greenup_label(b$value, b$lo, b$hi, b$status), n = as.integer(b$n_species))
+  }
+  r1 <- roster_lab(taxa$scientificName %in% first_sp)
+  r2 <- roster_lab(!is.na(taxa$scientificName) & !(taxa$scientificName %in% first_sp))
   # leaf-active summary over leaf-supported plant-years (value equals the median
   # of ind_s$leaf_active); hi is the median longest span the visits allow. Only
   # plants listed in inds count (scripts/headline_rules.md section 8): the site value has always
@@ -1166,6 +1334,16 @@ site_phe_summary <- function(obs, inds, meta, ind_s = NULL) {
     # short record is withheld from the map, gradient and search)
     median_greenup = bnd$value,
     greenup_hi = bnd$hi, greenup_lo = bnd$lo, greenup_status = bnd$status,
+    # species behind the green-up value, and the species-equal median before the
+    # status rule withholds it (the yearly feed's anchor; NA for a short record)
+    greenup_n_species = as.integer(bnd$n_species), greenup_species_raw = bnd$value_raw,
+    # the roster change (first year with more than ROSTER_CHANGE_MIN_SPECIES
+    # species watched), plants watched in a typical year (median over years), and
+    # the green-up of each roster under the same species-equal rule
+    roster_change_year = change,
+    plants_watched_median = if (nrow(py)) as.numeric(stats::median(py$plants)) else NA_real_,
+    greenup_first_roster = r1$label, greenup_first_n_species = r1$n,
+    greenup_later_roster = r2$label, greenup_later_n_species = r2$n,
     median_leaf_active = lb$value,
     # leaf_active_hi: the longest span the visits allow (unbridged edges filled to
     # the year boundary); status lower_bound when it exceeds the value by
@@ -1329,4 +1507,78 @@ site_species_onsets <- function(obs, inds, meta) {
   out <- out[order(out$scientificName, out$growthForm, method = "radix"), , drop = FALSE]
   out$site <- meta$site; out$lat <- meta$lat; out$lng <- meta$lng
   out
+}
+
+# ---------------------------------------------------------------------------
+# The yearly feed for the Atlas (scripts/build_annual_signals.R, contract
+# "neon-annual-signals-v1"): one green-up value per site and year that a change
+# in which species were watched cannot move. For each species with at least
+# ANNUAL_SPECIES_MIN_YEARS usable years (supported years with at least 3 plants
+# with a bud-break onset that was not already underway at the first visit), its
+# yearly median minus its own median over those years; the year's value is the
+# median of those differences over species, plus the site's typical day
+# (greenup_bounds_species()$value_raw). A year needs at least ANNUAL_MIN_PLANTS
+# plants across at least ANNUAL_MIN_SPECIES species; otherwise its value is NA
+# and the row is thin. A year PR 14's visit gate leaves out keeps its value and
+# is thin with the reason. effort = visit dates January to June.
+# ---------------------------------------------------------------------------
+ANNUAL_MIN_PLANTS <- 6L
+ANNUAL_MIN_SPECIES <- 2L
+ANNUAL_SPECIES_MIN_YEARS <- 3L
+ANNUAL_SPECIES_YEAR_MIN_PLANTS <- 3L
+annual_greenup_index <- function(site, obs, typical) {
+  obs <- normalize_doy(obs)
+  for (cc in c("phenophaseName", "status", "growthForm"))
+    if (cc %in% names(obs)) obs[[cc]] <- as.character(obs[[cc]])
+  eff <- sampling_effort_by_year(obs)
+  empty <- data.frame(site = character(), year = integer(), signal = character(), value = numeric(),
+                      unit = character(), effort = numeric(), effort_unit = character(), thin = logical(),
+                      note = character(), stringsAsFactors = FALSE)
+  if (!nrow(eff)) return(empty)
+  g <- greenup_onsets(obs)
+  sup <- site_year_support(obs, gu = g)
+  reason_txt <- c(low_effort = "visited less than usual: the median plant's visited weeks fell under 75% of the site's typical count",
+                  late_start = "scoring began more than 30 days late, after green-up was underway",
+                  short_record = "fewer than three seasons monitored here, so the visit schedule cannot be checked")
+  ok_years <- sup$year[sup$greenup_supported]
+  per_year <- data.frame(year = eff$year, n_plants = 0L, n_species = 0L, d = NA_real_)
+  if (!is.null(g) && nrow(g)) {
+    taxa <- plant_taxa(obs)
+    k <- g[g$greenup_source %in% "bud-break" & !(g$left_censored %in% TRUE) & is.finite(g$greenup), , drop = FALSE]
+    k$sp <- taxa$scientificName[match(k$individualID, taxa$individualID)]
+    k <- k[!is.na(k$sp) & nzchar(k$sp), , drop = FALSE]
+    if (nrow(k)) {
+      sy <- k %>% dplyr::group_by(.data$sp, .data$year) %>%
+        dplyr::summarise(m = stats::median(.data$greenup), n = dplyr::n_distinct(.data$individualID), .groups = "drop")
+      sy <- sy[sy$n >= ANNUAL_SPECIES_YEAR_MIN_PLANTS, , drop = FALSE]
+      ref <- sy[sy$year %in% ok_years, , drop = FALSE] %>% dplyr::group_by(.data$sp) %>%
+        dplyr::summarise(ny = dplyr::n(), ref = stats::median(.data$m), .groups = "drop")
+      ref <- ref[ref$ny >= ANNUAL_SPECIES_MIN_YEARS, , drop = FALSE]
+      sy <- dplyr::inner_join(sy, ref, by = "sp")
+      if (nrow(sy)) {
+        sy$diff <- sy$m - sy$ref
+        yr <- sy %>% dplyr::group_by(.data$year) %>%
+          dplyr::summarise(n_plants = sum(.data$n), n_species = dplyr::n(), d = stats::median(.data$diff), .groups = "drop")
+        i <- match(per_year$year, yr$year)
+        per_year$n_plants <- ifelse(is.na(i), 0L, yr$n_plants[i])
+        per_year$n_species <- ifelse(is.na(i), 0L, yr$n_species[i])
+        per_year$d <- yr$d[i]
+      }
+    }
+  }
+  enough <- per_year$n_plants >= ANNUAL_MIN_PLANTS & per_year$n_species >= ANNUAL_MIN_SPECIES & is.finite(per_year$d)
+  value <- ifelse(enough & is.finite(typical), typical + per_year$d, NA_real_)
+  gate <- sup$greenup_reason[match(per_year$year, sup$year)]
+  gate[is.na(gate)] <- "supported"
+  notes <- vapply(seq_len(nrow(per_year)), function(i) {
+    parts <- c(if (gate[i] != "supported") reason_txt[[gate[i]]],
+               if (!enough[i]) sprintf("fewer than %d plants across %d species with a green-up comparable with the species' own other years",
+                                       ANNUAL_MIN_PLANTS, ANNUAL_MIN_SPECIES)
+               else if (!is.finite(typical)) "no typical green-up day at this site to anchor the index")
+    if (length(parts)) paste(parts, collapse = "; ") else ""
+  }, character(1))
+  data.frame(site = as.character(site), year = as.integer(per_year$year), signal = "greenup_doy",
+             value = as.numeric(value), unit = "day of year", effort = as.numeric(eff$visit_dates_jan_jun),
+             effort_unit = "visit dates from January to June", thin = nzchar(notes), note = notes,
+             stringsAsFactors = FALSE)
 }

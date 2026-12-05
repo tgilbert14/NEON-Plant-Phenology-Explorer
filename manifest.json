@@ -3146,14 +3146,17 @@
     "data-sample/demo.rds": {
       "checksum": "788963a35f3408463166db15eaa975e3"
     },
+    "data/annual_signals.rds": {
+      "checksum": "f52a0475182b398c934b64f11214220a"
+    },
     "data/national_onsets.rds": {
       "checksum": "207a3aaf6575547308097605ba6ff909"
     },
     "data/search_index.rds": {
-      "checksum": "399b9825e2ccb4aa95b6e825dc1a1bce"
+      "checksum": "a1c50bd28ccdb31405674d43bdea74af"
     },
     "data/site_index.rds": {
-      "checksum": "ebd9794153339878ccb4eb4e638d670c"
+      "checksum": "0c89686f5e42fc0c786ef1d3997a4f44"
     },
     "data/sites/ABBY.rds": {
       "checksum": "652a8dae06a6298f86e381fd40d00aee"
@@ -3294,25 +3297,28 @@
       "checksum": "eb19021367e5dfa753ec874b877ba9cc"
     },
     "global.R": {
-      "checksum": "4b9963de75ff74bb1dcfc20d8960c2e5"
+      "checksum": "143cf6d8bb39eb365c23e6733becae71"
     },
     "R/codebook.R": {
       "checksum": "1dbc9b248284d0602b484a32c9bfb23c"
     },
     "R/phe_helpers.R": {
-      "checksum": "b9f77ab96970e6a0df74c253250b2c55"
+      "checksum": "c1070a61fedd776442477a9b5f9197b6"
     },
     "R/report_pdf.R": {
-      "checksum": "ab8eaa8c7bb1d88d0c15cbbbb17d0f41"
+      "checksum": "f5e25fdc8887351387d068542e9b8a2b"
+    },
+    "R/sampling_notes.R": {
+      "checksum": "654c3d2b057a9bf463a763ac0eb24f0a"
     },
     "R/site_metadata.R": {
       "checksum": "f3f11fc4bf3c646dbf32687315d0c153"
     },
     "server.R": {
-      "checksum": "d6094394ea751cbf4d639a9f75a48e0e"
+      "checksum": "6b1fd74946ede2810dd7ec2f2ebec1b7"
     },
     "ui.R": {
-      "checksum": "f8c935923586c2163547964f9a9c37a1"
+      "checksum": "7b7fab36c822b31926dcb6d55da9bf7c"
     },
     "www/app.js": {
       "checksum": "8b04cdc150c2b32b0cce17532ceee243"

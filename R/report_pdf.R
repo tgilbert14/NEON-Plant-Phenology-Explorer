@@ -269,7 +269,9 @@ rp_band_chart <- function(st, wy, y) {
 }
 
 # Small line chart of site-year medians across species.
-rp_line_chart <- function(x0, yTop, w, h, df, title, ylab, empty_msg, col = RP$primary) {
+# marks: sampling_marks() (R/sampling_notes.R), a dashed line at the roster
+# change and a light band over a gap year, each with its short label.
+rp_line_chart <- function(x0, yTop, w, h, df, title, ylab, empty_msg, col = RP$primary, marks = NULL) {
   grid.text(rp_txt(title), x = unit(x0, "in"), y = rp_gy(yTop), just = c("left", "top"),
             gp = gpar(fontsize = 9.5, fontface = "bold", col = RP$primary2))
   top <- yTop + 0.24; ph <- h - 0.24
@@ -294,6 +296,23 @@ rp_line_chart <- function(x0, yTop, w, h, df, title, ylab, empty_msg, col = RP$p
   for (i in seq_along(ux)) if ((i - 1) %% step == 0)
     grid.text(as.character(ux[i]), x = unit(px(ux[i]), "in"), y = rp_gy(top + 0.06 + pph + 0.05),
               just = c("centre", "top"), gp = gpar(fontsize = 7, col = RP$muted))
+  if (!is.null(marks)) {
+    yb <- top + 0.06; ye <- top + 0.06 + pph
+    for (i in seq_len(nrow(marks$bands))) {
+      b <- marks$bands$year[i]; if (b < xr[1] || b > xr[2]) next
+      grid.rect(x = unit(px(b - 0.5), "in"), y = rp_gy(yb), width = unit(px(b + 0.5) - px(b - 0.5), "in"),
+                height = unit(pph, "in"), just = c("left", "top"), gp = gpar(fill = "#eceae3", col = NA))
+      grid.text(rp_txt(marks$bands$label[i]), x = unit(px(b), "in"), y = rp_gy(ye - 0.04), rot = 90,
+                just = c("left", "centre"), gp = gpar(fontsize = 6, col = RP$muted))
+    }
+    for (i in seq_len(nrow(marks$lines))) {
+      lx <- marks$lines$x[i]; if (lx <= xr[1] || lx >= xr[2]) next
+      grid.lines(x = unit(c(px(lx), px(lx)), "in"), y = rp_gy(c(yb, ye)),
+                 gp = gpar(col = RP$muted, lwd = 0.8, lty = "dashed"))
+      grid.text(rp_txt(marks$lines$label[i]), x = unit(px(lx) + 0.03, "in"), y = rp_gy(yb + 0.02),
+                just = c("left", "top"), gp = gpar(fontsize = 6.5, col = RP$muted))
+    }
+  }
   # join consecutive years only, so a left-out year shows as a break, not a slope
   o <- order(yr); yo <- yr[o]; vo <- v[o]
   for (i in seq_len(length(yo) - 1)) if (yo[i + 1] - yo[i] == 1)
@@ -393,7 +412,7 @@ phe_report_pdf <- function(file, site, label, inds, obs, ind_summary, site_row,
     point = rp_month(med), range = sprintf("%s to %s", rp_month(lo), rp_month(hi)),
     upper_bound = sprintf("%s or earlier", rp_month(hi)), NA_character_)
   gu_note <- switch(status,
-    point = sprintf("median day of year (%s); %s of supported onsets left-censored", gu_month, rp_pct(lc_share)),
+    point = sprintf("median over species, each counted once (%s); %s of supported onsets left-censored", gu_month, rp_pct(lc_share)),
     range = sprintf("median day %s lies in %s; %s of supported onsets left-censored", rp_int(med), gu_month, rp_pct(lc_share)),
     upper_bound = sprintf("latest possible median (%s); %s of supported onsets left-censored", gu_month, rp_pct(lc_share)),
     short_record = "too few seasons monitored to check the visit schedule",
@@ -539,8 +558,9 @@ phe_report_pdf <- function(file, site, label, inds, obs, ind_summary, site_row,
            else "No supported green-up trend: no species-year with 3 or more plants has a bud-break onset in a supported year."
   no_la <- if (status == "short_record") "No trend: too few seasons monitored to check the visit schedule."
            else "No supported leaf-active trend: no species-year with 3 or more plants in a supported year."
-  rp_line_chart(0, y, half, 1.95, sy_gu, "Green-up onset (bud-break only)", "day of year", no_gu, RP$primary)
-  rp_line_chart(half + 0.3, y, half, 1.95, sy_la, "Leaf-active days", "days in leaf", no_la, RP$amber2)
+  mk <- if (exists("sampling_marks", inherits = TRUE)) tryCatch(sampling_marks(site, support = sup), error = function(e) NULL) else NULL
+  rp_line_chart(0, y, half, 1.95, sy_gu, "Green-up onset (bud-break only)", "day of year", no_gu, RP$primary, marks = mk)
+  rp_line_chart(half + 0.3, y, half, 1.95, sy_la, "Leaf-active days", "days in leaf", no_la, RP$amber2, marks = mk)
   y <- y + 2.05
   span_txt <- function(sy, what) if (is.null(sy)) sprintf("%s: no points.", what) else
     sprintf("%s: %d %s (%s to %s), %d to %d species per year.", what, nrow(sy), rp_plural(nrow(sy), "year"),
@@ -586,6 +606,29 @@ phe_report_pdf <- function(file, site, label, inds, obs, ind_summary, site_row,
             just = c("left", "top"), gp = gpar(fill = NA, col = RP$line, lwd = 1))
   y <- y + 0.16
 
+  # How this site was sampled: effort by year and the site's dated notes, from
+  # the same table the app's sampling view and the download zip read
+  if (has_obs && exists("sampling_notes_for", inherits = TRUE)) {
+    y <- rp_h(st, "How this site was sampled", y, need = 1.4)
+    eff <- tryCatch(sampling_effort_by_year(obs), error = function(e) NULL)
+    if (!is.null(eff) && nrow(eff))
+      y <- rp_para(st, paste0("Plants watched by year: ",
+        paste(sprintf("%d %d (%d species, %d visit dates Jan to Jun)", eff$year, eff$plants, eff$species,
+                      eff$visit_dates_jan_jun), collapse = "; "), "."), y, fontsize = 8.5, gap = 0.05)
+    cad_p <- tryCatch(visit_interval_phrase(visit_interval_periods(obs, roster_note_year(site), weekly_note_year(site))),
+                      error = function(e) NULL)
+    if (!is.null(cad_p)) y <- rp_para(st, sprintf("Visits came %s.", cad_p), y, fontsize = 8.5, gap = 0.05)
+    r1 <- rp_str(g("greenup_first_roster")); r2 <- rp_str(g("greenup_later_roster"))
+    rs <- if (!is.na(r1) || !is.na(r2))
+      sprintf("Green-up by roster, each species counted once. First roster: %s. Species added later: %s.",
+              if (is.na(r1)) "no value" else r1, if (is.na(r2)) "no value" else r2) else NULL
+    if (!is.null(rs)) y <- rp_para(st, rs, y, fontsize = 8.5, gap = 0.05)
+    nn <- sampling_notes_for(site)
+    for (i in seq_len(nrow(nn)))
+      y <- rp_para(st, sprintf("-  %s: %s (%s)", note_when(nn$start[i], nn$end[i]), nn$text[i], nn$source_label[i]),
+                   y, fontsize = 8.5, gap = 0.02, indent = 0.1)
+    y <- y + 0.1
+  }
   y <- rp_h(st, "This report CAN", y)
   can <- c("Describe when tagged plants at this site were recorded in each phenophase across a typical year.",
            "Give a site green-up onset as one day, a censoring range, or an upper bound, with its coverage and censored share.",

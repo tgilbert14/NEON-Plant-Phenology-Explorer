@@ -24,6 +24,9 @@ rm -f "$work/scripts/write_manifest.R"
 (cd "$work" && Rscript --vanilla scripts/normalize_empty_trends.R && Rscript --vanilla scripts/rebuild_indexes.R)
 drift=0
 while IFS= read -r f; do
+  # The Atlas feed is compared by content below: its sums can differ in the
+  # last digits between a Mac and Linux.
+  [[ "$f" == data/annual_signals.rds ]] && continue
   if ! cmp -s "$f" "$work/$f"; then
     echo "::error title=Rebuild drift::$f differs from a rebuild of the committed bundles"
     drift=1
@@ -33,6 +36,7 @@ for f in $(cd "$work" && find data data-sample -type f | sort); do
   git ls-files --error-unmatch "$f" >/dev/null 2>&1 || { echo "::error title=Rebuild drift::the rebuild wrote $f, which is not committed"; drift=1; }
 done
 [[ "$drift" == 0 ]] || exit 1
+Rscript --vanilla scripts/check_annual_signals.R "$work/data/annual_signals.rds" data/annual_signals.rds
 echo "rebuild ok: data/ and data-sample/ equal a rebuild of the committed bundles"
 
 # Every site bundle, index, the demo and manifest.json have the schema,
