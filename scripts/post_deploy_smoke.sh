@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 
 # Cold-start-aware semantic health check. Posit host error pages can return HTTP
-# 200, so the app surface must also contain this repository's ready marker. The
-# marker carries the build fingerprint (first 12 hex of manifest.json's md5, set
-# by post-deploy.yml), so a stale deploy of an older commit does not pass, and
-# the app page must ship its <title> and lang="en".
+# 200, so the app surface must also contain this repository's ready marker, its
+# <title> and lang="en". ci/live.sh runs this after ci/live-assets.mjs has
+# already waited for this commit's neon-app-revision, so a stale deploy of an
+# older commit does not reach it.
 
 set -uo pipefail
 

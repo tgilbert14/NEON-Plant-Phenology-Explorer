@@ -41,7 +41,17 @@ document.addEventListener("DOMContentLoaded", function () {
 // INDETERMINATE animated bar on an opaque backdrop — no fake %, no half-drawn
 // data peeking through; it just spins until the server signals done.
 var smtSafetyTimer = null;
+// Close the picker map's open popup before the splash hides, so "change site"
+// comes back to a clean map instead of the last site's card sitting over the dots.
+function pheClosePickerPopup() {
+  try {
+    var w = window.HTMLWidgets && HTMLWidgets.find("#nationalMap");
+    var m = w && w.getMap && w.getMap();
+    if (m) m.closePopup();
+  } catch (e) {}
+}
 function smtLoadStart(label) {
+  pheClosePickerPopup();
   var ov = document.getElementById("loadOverlay");
   if (!ov) return;
   var siteText = label || "";
@@ -55,10 +65,11 @@ function smtLoadStart(label) {
   // haptic tick only after a tap: a ?site= deep link loads with no user gesture
   var tapped = !navigator.userActivation || navigator.userActivation.hasBeenActive;
   if (navigator.vibrate && tapped) { try { navigator.vibrate(12); } catch (e) {} }
+  var note = document.querySelector(".load-note");
+  if (note) { if (!note.dataset.base) note.dataset.base = note.textContent; note.textContent = note.dataset.base; }
   clearTimeout(smtSafetyTimer);
   smtSafetyTimer = setTimeout(function () {  // safety net so it can never stick
-    var note = document.querySelector(".load-note");
-    if (note) note.textContent = "Still working. A large site or a slow NEON Portal can take a while. Close this and try again.";
+    if (note) note.textContent = "This is taking longer than usual. If the site does not open, reload the page and pick it again.";
     setTimeout(smtLoadDone, 5000);
   }, 90000);
 }
@@ -84,6 +95,13 @@ document.addEventListener("click", function (e) {
       e.target.closest("bslib-popover")) return;
   if (document.querySelector(".popover")) smtClosePopovers();
 });
+
+// ---- QC flags: role="button" divs, so Enter and Space must open them too ----
+document.addEventListener("keydown", function (e) {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  var flag = e.target.closest && e.target.closest(".qc-flag-click");
+  if (flag && flag === e.target) { e.preventDefault(); flag.click(); }
+});
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") smtClosePopovers(); });
 
 // ---- Shiny custom message handlers ---------------------------------------
@@ -102,6 +120,7 @@ document.addEventListener("DOMContentLoaded", function () {
   // Each pass only touches maps that are laid out (clientWidth > 0): a hidden
   // map measured at width 0 would cache a zero size and paint blank or narrow.
   Shiny.addCustomMessageHandler("kickMaps", function (_msg) {
+    pheClosePickerPopup();
     var kick = function () {
       var shown = 0;
       document.querySelectorAll(".leaflet-container").forEach(function (el) {
@@ -118,36 +137,6 @@ document.addEventListener("DOMContentLoaded", function () {
     requestAnimationFrame(kick);
     [80, 250, 500, 900].forEach(function (t) { setTimeout(kick, t); });
   });
-});
-
-// ---- mascot celebration: the sprout hops up + fades on a special moment ----
-// This app has no confetti (the mammal-app's rarity confetti was removed), so
-// mascotCheer ships ready-to-wire: call mascotCheer(true) from any future
-// celebration hook and the loader sprout will pop up and fade.
-function mascotCheer(big) {
-  try {
-    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    var src = document.querySelector("#loadOverlay .mascot");
-    if (!src) return;
-    var wrap = document.createElement("div");
-    wrap.className = "mascot-cheer";
-    wrap.appendChild(src.cloneNode(true));
-    document.body.appendChild(wrap);
-    setTimeout(function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); }, 1700);
-  } catch (e) {}
-}
-
-// ---- first-visit: the splash mascot waves hello once (localStorage-gated) ----
-document.addEventListener("DOMContentLoaded", function () {
-  try {
-    if (localStorage.getItem("smtMascotSeen") === "1") return;
-    var g = document.querySelector(".splash-guide");
-    if (g) {
-      g.classList.add("wave");
-      localStorage.setItem("smtMascotSeen", "1");
-      setTimeout(function () { g.classList.remove("wave"); }, 3300);
-    }
-  } catch (e) {}
 });
 
 // Re-fit any Leaflet map the moment its tab becomes visible (hidden-init blank fix).

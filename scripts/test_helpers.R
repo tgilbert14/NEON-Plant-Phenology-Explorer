@@ -654,4 +654,35 @@ check(nrow(production_site) == 1L &&
         identical(production_site$median_leaf_active, production_med),
       "site summary leaf value equals the median of the per-plant leaf-active medians")
 
+# The per-plant export on a committed bundle. individual_summary.csv in the
+# analysis zip is the bundle's stored ind_summary, and each *_n_years column is
+# the n behind its median: the supported years in which that plant has a value.
+# The expected counts come from the plant-year table with tapply(), not from the
+# helper's summarise(). On master every one of these was 0 or 1 (at ABBY 205
+# plants at 1 and 24 at 0) because summarise() had already replaced the yearly
+# values with their median.
+abby <- readRDS(file.path(root, "data", "sites", "ABBY.rds"))
+abby_ko <- key_onsets(abby$obs)
+abby_fresh <- individual_summary(abby$obs, abby$inds)
+years_with <- function(value, supported) {
+  n <- tapply(is.finite(abby_ko[[value]]) & abby_ko[[supported]] %in% TRUE, abby_ko$individualID, sum)
+  as.integer(unname(n[as.character(abby$inds$individualID)]))
+}
+abby_want <- list(greenup_n_years = years_with("greenup", "greenup_supported"),
+                  flower_n_years = years_with("flower", "greenup_supported"),
+                  leaf_active_n_years = years_with("leaf_active", "leaf_supported"))
+same_n <- function(got, want) length(got) == length(want) && identical(is.na(got), is.na(want)) &&
+  all(got == want, na.rm = TRUE)
+check(identical(as.character(abby_fresh$individualID), as.character(abby$inds$individualID)) &&
+        identical(as.character(abby$ind_summary$individualID), as.character(abby$inds$individualID)) &&
+        all(vapply(names(abby_want), function(cc) same_n(abby_fresh[[cc]], abby_want[[cc]]) &&
+                     same_n(abby$ind_summary[[cc]], abby_want[[cc]]), logical(1))),
+      "ABBY bundle: the exported *_n_years equal the supported years counted from the plant-year table")
+check(max(abby$ind_summary$greenup_n_years, na.rm = TRUE) >= SUPPORT_MIN_YEARS &&
+        sum(abby$ind_summary$greenup_n_years > 1L, na.rm = TRUE) >= 100L &&
+        max(abby$ind_summary$leaf_active_n_years, na.rm = TRUE) >= SUPPORT_MIN_YEARS &&
+        all(abby$ind_summary$greenup_n_years <= abby$ind_summary$n_years_watched, na.rm = TRUE) &&
+        all(abby$ind_summary$greenup_lc_years <= abby$ind_summary$greenup_n_years, na.rm = TRUE),
+      "ABBY bundle: the exported *_n_years count years, not 0 or 1")
+
 cat(sprintf("\nAll %d Plant Phenology helper contract tests passed.\n", passed))

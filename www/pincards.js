@@ -278,8 +278,9 @@
       var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">' +
         '<foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:' + width + 'px;height:' + height + 'px;background:' + opts.backgroundColor + '">' +
         markup + '</div></foreignObject></svg>';
-      // a data: URL (not a blob: URL) keeps the canvas untainted in Chrome, Edge and Safari
-      var src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+      // A data: URL, not a blob: URL. Chromium and WebKit taint the canvas when a
+      // foreignObject SVG is loaded from a blob: URL, so toDataURL() threw and every
+      // save ended in the error toast (Firefox was the only browser that worked).
       var image = new Image();
       image.onload = function () {
         try {
@@ -294,7 +295,7 @@
         } catch (err) { reject(err); }
       };
       image.onerror = function () { reject(new Error("local PNG renderer failed")); };
-      image.src = src;
+      image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
     });
   }
   var saving = false;
@@ -310,7 +311,7 @@
     setTimeout(function () {
       localPng(node, { pixelRatio: 2, backgroundColor: bgColor() })
         .then(function (url) { downloadUrl(url, name); toastDone("Saved ✓"); })
-        .catch(function () { toastDone("Could not save the image in this browser.", true); })
+        .catch(function () { toastDone("Could not save the image. Try again.", true); })
         .then(function () { saving = false; });
     }, 90);
   }
@@ -340,13 +341,6 @@
     if (e.key !== "Enter" && e.key !== " ") return;
     var el = e.target.closest && e.target.closest(".smt-open");
     if (el) { e.preventDefault(); openChip(el); }
-  });
-  // QC flags are divs with role=button and an inline onclick: make Enter and
-  // Space activate them like a native button.
-  document.addEventListener("keydown", function (e) {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    var el = e.target.closest && e.target.closest(".qc-flag-click");
-    if (el) { e.preventDefault(); el.click(); }
   });
 
   document.addEventListener("DOMContentLoaded", function () {

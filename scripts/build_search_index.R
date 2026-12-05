@@ -42,6 +42,8 @@
 # (skip_download-safe: reads only committed bundles, never NEON.)
 # ===========================================================================
 suppressWarnings(suppressMessages({ library(dplyr); library(tibble) }))
+# Run from the repository root (rebuild_indexes.R and bundle_phe_data.R source
+# this file from there; so do the CI and refresh workflows).
 source("R/site_metadata.R")     # neon_sites (name/state)
 source("scripts/bundle_identity.R") # write_rds_if_changed
 # The bound tolerance is read from the helpers so the search flag and the app can

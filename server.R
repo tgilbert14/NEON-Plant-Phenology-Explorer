@@ -46,7 +46,7 @@ server <- function(input, output, session) {
       p(HTML(sprintf("Only <b>%d%%</b> of the tagged plants %s have a green-up onset in a fully visited year (“Breaking leaf buds” or “Initial growth”, or for drought-deciduous shrubs their first “Young leaves” of the calendar year).", pct, where))),
       p(HTML("Shrubs that drop their leaves in drought have no bud-break stage in NEON's protocol, so their green-up is the year's first new 'Young leaves'; evergreen shrubs, cacti and annuals that sprout with autumn rain have no calendar-year green-up and are read by leaf-active days.")),
       p(class = "caveat", bsicons::bs_icon("arrow-right-circle"),
-        HTML(" So <b>leaf-active</b> (days carrying leaves) is shown <b>by default</b> here, because it survives where green-up collapses. You can switch back to green-up on the Map, the trend, and Across sites.")),
+        HTML(" So <b>leaf-active</b> (days carrying leaves) is shown <b>by default</b> here: it survives where green-up collapses. You can switch back to green-up on the Map, the trend, and Across sites.")),
       placement = "bottom")
   }
 
@@ -305,7 +305,12 @@ server <- function(input, output, session) {
       st$n_individuals, st$n_species, gtxt, covtxt, esc(gsub("['\"\\\\]", "", st$name)), st$site, st$site)
     lab <- sprintf("<b>%s</b> · %s<br>%s plants%s · tap for details", st$site, esc(st$name), st$n_individuals,
       ifelse(thin, " · thin green-up coverage", ""))
-    leaflet::leaflet(st) %>% add_suite_basemap("CartoDB.Positron") %>%
+    # open on the lower 48 (as the Small Mammal Tracker does) instead of auto-fitting
+    # Alaska to Puerto Rico, which shrank the contiguous sites into one overlapping
+    # clump; half-step zoom lets a phone frame them a little larger. Alaska and
+    # Puerto Rico are one zoom-out away and stay in the by-name list below.
+    leaflet::leaflet(st, options = leaflet::leafletOptions(zoomSnap = 0.5)) %>% add_suite_basemap("CartoDB.Positron") %>%
+      leaflet::fitBounds(-125, 24.5, -66.5, 49.5) %>%
       leaflet::addCircleMarkers(lng=~lng, lat=~lat, radius=~radius, layerId=~site,
         fillColor=pal(gv_col), color=mk_stroke, weight=1, fillOpacity=mk_opacity,
         label=lapply(lab, htmltools::HTML), popup=pop,
@@ -517,8 +522,9 @@ server <- function(input, output, session) {
     if (g$found && is.finite(g$fallback) && g$fallback > 0)
       pts <- c(pts, "Drought-deciduous shrubs count their first new 'Young leaves' of the year as green-up.")
     pts <- c(pts, "Phenology is recorded on a <b>fixed roster of tagged individuals</b> along transects. It captures <b>timing</b> (when each phenophase happens), not abundance. Open the Phenology Clock to see the year unfold.")
-    # one span per item, so the bold runs stay inline instead of each becoming a flex column
-    div(class="insight-list", lapply(pts, function(t) div(class="il-item", bs_icon("dot"), span(HTML(t)))))
+    # one span per line: .il-item is a flex row, so bare text and <b> nodes would
+    # each become a flex item and the sentence broke into columns
+    div(class="insight-list", lapply(pts, function(t) div(class="il-item", bs_icon("dot"), tags$span(HTML(t)))))
   })
 
   # ---- Phenology Clock (flagship) ----
@@ -552,7 +558,7 @@ server <- function(input, output, session) {
       is_gu   <- pn %in% GREENUP
       is_leaf <- identical(pn, "Leaves")
       if (leaf_lead && is_gu) { ln <- list(color = col, width = 1, dash = "dot"); fa <- 0.06; nm <- paste0(pn, " (thin coverage)") }
-      else if (leaf_lead && is_leaf) { ln <- list(color = col, width = 3.4); fa <- 0.34; nm <- paste0(pn, ", desert-safe read") }
+      else if (leaf_lead && is_leaf) { ln <- list(color = col, width = 3.4); fa <- 0.34; nm <- paste0(pn, " (desert-safe read)") }
       else { ln <- list(color = col, width = 2); fa <- 0.22; nm <- pn }
       p <- p %>% plotly::add_trace(type="scatterpolar", mode="lines", name=nm,
         r = r, theta = th, fill = "toself",
@@ -571,7 +577,8 @@ server <- function(input, output, session) {
       gpct <- round(greenup_coverage(rv$ind_summary) * 100)
       anns <- c(anns, list(list(
         text = sprintf("green-up scored for %d%% of plants here; the bold leaf-presence ring is the desert-safe read", gpct),
-        x = 0, y = 1.07, xref = "paper", yref = "paper", showarrow = FALSE, xanchor = "left",
+        # sits clear of the "Jan" label at the top of the dial
+        x = 0, y = 1.12, xref = "paper", yref = "paper", showarrow = FALSE, xanchor = "left",
         font = list(color = "#b5481f", size = 10.5))))
     }
     p %>% plotly::layout(
@@ -614,28 +621,32 @@ server <- function(input, output, session) {
     for (s in unique(tr$scientificName)) { d <- tr[tr$scientificName==s,]; d <- d[order(d$year),]
       p <- p %>% plotly::add_trace(data=d, x=~year, y=~onset, type="scatter", mode="lines+markers", name=s,
         text=~hov, line=list(color=col_of(s), width=2),
-        marker=list(color=ifelse(d$hollow, "rgba(0,0,0,0)", col_of(s)), size=ifelse(d$hollow, 9, 7),
+        # plotly strokes an open symbol with marker.color, so a hollow point keeps its colour here
+        marker=list(color=col_of(s), size=ifelse(d$hollow, 9, 7),
                     symbol=ifelse(d$hollow, "circle-open", "circle"), line=list(color=col_of(s), width=1.6)),
         hovertemplate=paste0("<b>",s,"</b><br>%{x}: %{text}<extra></extra>")) }
-    note <- if (n_all > 8) list(list(text=sprintf("showing the 8 most-monitored of %d species (the banner above pools all %d)", n_all, n_all),
-      x=0, y=1.06, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", font=list(size=10.5, color="#8a988f"))) else list()
-    if (any(tr$hollow)) note <- c(note, list(list(
-      text = if (lf) "open circles: at least that many days (spans run into the year's first or last visit); left out of the trend"
-             else "open circles: that day or earlier (most plants already greening at the first visit); left out of the trend",
-      x = 0, y = 1.06 + 0.06 * length(note), xref = "paper", yref = "paper", showarrow = FALSE, xanchor = "left",
-      font = list(size = 10.5, color = "#8a988f"))))
     # name the reduced-visit years the trend leaves out (2020 COVID cut, partial
     # first years), so a gap in the line reads as missing effort, not biology
     sup_col <- if (metric == "leaf_active") "leaf_supported" else "greenup_supported"
     gone <- if (!is.null(rv$support) && sup_col %in% names(rv$support)) rv$support$year[!rv$support[[sup_col]]] else integer(0)
-    if (length(gone)) note <- c(note, list(list(
-      text = sprintf("left out, visited less than usual or started late after the %s was already underway: %s",
-                     if (metric == "leaf_active") "leaf season" else "green-up", paste(gone, collapse = ", ")),
-      x = 0, y = 1.06 + 0.06 * length(note), xref = "paper", yref = "paper", showarrow = FALSE, xanchor = "left",
-      font = list(size = 10.5, color = "#8a988f"))))
-    p %>% plotly_theme() %>% plotly::layout(xaxis=list(title="Year", dtick=1), yaxis=list(title=yttl),
+    notes <- c(
+      if (n_all > 8) sprintf("showing the 8 most-monitored of %d species (the banner above pools all %d)", n_all, n_all),
+      if (any(tr$hollow)) {
+        if (lf) "open circles: at least that many days (spans run into the year's first or last visit); left out of the trend"
+        else "open circles: that day or earlier (most plants already greening at the first visit); left out of the trend"
+      },
+      if (length(gone)) sprintf("left out, visited less than usual or started late after the %s was already underway: %s",
+                                if (lf) "leaf season" else "green-up", paste(gone, collapse = ", ")))
+    # one annotation, wrapped to the narrow card and anchored above the plot: notes
+    # placed at separate paper heights ran into each other when the plot was short
+    lines <- unlist(lapply(notes, strwrap, width = 56))
+    note <- if (length(lines)) list(list(text = paste(lines, collapse = "<br>"),
+      x = 0, y = 1, xref = "paper", yref = "paper", showarrow = FALSE, xanchor = "left", yanchor = "bottom", align = "left",
+      font = list(size = 10.5, color = "#8a988f"))) else list()
+    # no "Year" axis title: the ticks are years, and the title collided with the legend
+    p %>% plotly_theme() %>% plotly::layout(xaxis=list(title="", dtick=1), yaxis=list(title=yttl),
       legend=list(font=list(size=9)), annotations=note,
-      margin=list(l=55, r=30, t=max(48, 30 + 20 * length(note)), b=44))
+      margin=list(l=55, r=30, t=max(48, 18 + 14 * length(lines)), b=44))
   })
   output$trendInsight <- renderUI({
     metric <- input$trendMetric %||% "greenup"
@@ -756,7 +767,7 @@ server <- function(input, output, session) {
     p <- plotly::plot_ly()
     for (g in grps) { sub <- d[d$grp==g,]
       p <- p %>% plotly::add_trace(data=sub, x=~xv, y=~yv, type="scatter", mode="markers", name=g,
-        customdata=~tip, marker=list(color=ifelse(sub$la_lb, "rgba(0,0,0,0)", pal[[g]] %||% OTHER_GREY), size=11, opacity=0.82,
+        customdata=~tip, marker=list(color=pal[[g]] %||% OTHER_GREY, size=11, opacity=0.82,
                                      symbol=ifelse(sub$la_lb, "circle-open", "circle"),
                                      line=list(color=ifelse(sub$la_lb, pal[[g]] %||% OTHER_GREY, "#fff"), width=ifelse(sub$la_lb, 1.8, 0.5))),
         text=~hov, hovertemplate=htmpl) }
@@ -848,9 +859,14 @@ server <- function(input, output, session) {
           div(class="qcf-detail", HTML(f$text))),
         if (clickable) tags$span(class="qcf-go", bs_icon("chevron-right")))
     })
+    # the all-clear must not contradict an info note shown under it (e.g. a
+    # left-censored leaf-out), so it only claims "nothing to verify" when no note follows
+    ok_detail <- if (!length(flag_items)) "Leaf-stage order, green-up consistency, and censoring all look fine, nothing to verify." else
+      sprintf("Leaf-stage order and green-up consistency look fine. %s", if (length(flag_items) == 1)
+        "The note below is context, not an error." else "The notes below are context, not errors.")
     flag_ui <- if (!has_problem) c(list(div(class="qc-flag qc-flag-ok", bs_icon("check-circle-fill"),
       div(class="qcf-body", div(class="qcf-title","No phenophase-ordering issues detected for this plant"),
-        div(class="qcf-detail","Leaf-stage order, green-up consistency, and censoring all look fine, nothing to verify.")))), flag_items) else flag_items
+        div(class="qcf-detail", ok_detail)))), flag_items) else flag_items
     body <- div(id="qcCardNode", class="qc-card", `data-short`=gsub("[^A-Za-z]","",substr(r$scientificName,1,20)),
       div(class="qc-head", span(class="qc-emoji","\U0001F33F"),
         div(div(class="qc-id", r$scientificName), div(class="qc-sci", em(sprintf("%s · %s · plot %s",
@@ -1094,18 +1110,24 @@ server <- function(input, output, session) {
     # at a 0%-coverage desert plot, "scored for 0% of plants" reads like a broken
     # zero — say "not scored at this plot" instead, and always point to leaf-active.
     covtxt <- ifelse(thin, ifelse(gp_pct <= 0,
-        "<br><span style='color:#b5481f'>green-up not scored at this plot; read leaf-active.</span>",
-        sprintf("<br><span style='color:#b5481f'>green-up scored for %d%% of plants here; read leaf-active.</span>", gp_pct)), "")
+        "<br><span style='color:#b5481f'>green-up not scored at this plot. Read leaf-active.</span>",
+        sprintf("<br><span style='color:#b5481f'>green-up scored for %d%% of plants here. Read leaf-active.</span>", gp_pct)), "")
     lead_la <- sprintf("<b>leaf-active %s</b><br><span class='pm-pop-sub'>green-up %s</span>%s", la_str, gu_str, covtxt)
     lead_gu <- sprintf("<b>green-up %s</b>%s<br><span class='pm-pop-sub'>carries leaves %s</span>", gu_str, covtxt, la_str)
     lead_n  <- sprintf("<span class='pm-pop-sub'>green-up %s%s · leaf-active %s</span>", gu_str,
                  ifelse(thin & gp_pct > 0, sprintf(" (%d%% of plants)", gp_pct), ""), la_str)
     metric_line <- if (metric == "leaf_active") lead_la else if (metric == "greenup") lead_gu else lead_n
     lab <- sprintf("<b>%s</b> · %d plants<br>%s", htmltools::htmlEscape(short_plot(ps$plotID)), ps$n_ind, metric_line)
+    # a one-value legend draws NaN ticks (leaflet runs pretty() on a zero-width
+    # range), so a site whose plots share one value gets the palette's range as its key
+    one_val  <- length(unique(val[has])) < 2
+    leg_vals <- if (!one_val) val[has] else
+      if (metric == "greenup") attr(pal, "gp_domain") else dom
     leaflet::leaflet(ps) %>% add_suite_basemap(input$view %||% "CartoDB.Positron") %>%
       leaflet::addCircleMarkers(lng = ~lng, lat = ~lat, radius = ~radius, fillColor = pal(val), color = "#fff", weight = 1, fillOpacity = 0.85,
         label = lapply(lab, htmltools::HTML), popup = lapply(lab, htmltools::HTML)) %>%
-      leaflet::addLegend("bottomright", pal = pal, values = val[has], title = legtitle, na.label = nalab)
+      leaflet::addLegend("bottomright", pal = pal, values = leg_vals, bins = if (one_val) 2 else 7,
+        title = legtitle, na.label = nalab)
   })
   # site-level green-up coverage badge above the Map — clickable disclosure, only
   # appears when coverage is thin (clean by default at forest sites).
@@ -1127,11 +1149,11 @@ server <- function(input, output, session) {
     if (identical(input$xsMetric %||% "greenup", "leaf_active"))
       div(class = "xs-nudge", style = "margin:4px 0 2px",
         insight_banner("info-circle", tone = "pine", HTML(sprintf(
-          "Showing <b>leaf-active days</b> by default: green-up is scored for only <b>%d%%</b> of plants at <b>%s</b>, so leaf-active is the steadier read here.", pct, htmltools::htmlEscape(where)))))
+          "Showing <b>leaf-active days</b> by default: green-up is scored for only <b>%d%%</b> of plants at <b>%s</b>, so leaf-active is the better guide here.", pct, htmltools::htmlEscape(where)))))
     else
       div(class = "xs-nudge", style = "margin:4px 0 2px",
         insight_banner("arrow-right-circle", tone = "gold", HTML(sprintf(
-          "<b>%s</b> scores green-up for only <b>%d%%</b> of its plants. Switch <b>Show</b> to <b>Leaf-active days</b> for the steadier read.", htmltools::htmlEscape(where), pct))))
+          "<b>%s</b> scores green-up for only <b>%d%%</b> of its plants, so <b>Leaf-active days</b> (under <b>Show</b>) is the better guide here.", htmltools::htmlEscape(where), pct))))
   })
   output$gradientPlot <- renderPlotly({
     metric <- input$xsMetric %||% "greenup"
@@ -1161,16 +1183,20 @@ server <- function(input, output, session) {
         " a year (", d$n_species, " species)",
         ifelse(d$lb, "<br>open marker: spans run into the year's first or last visit; left out of the slope", ""))
       p <- plotly::plot_ly(d, x=~lat, y=~la, type="scatter", mode="markers", text=~hov,
-        marker=list(size=11, color=ifelse(d$lb, "rgba(0,0,0,0)", pal(d$la)), symbol=ifelse(d$lb, "circle-open", "circle"),
+        marker=list(size=11, color=pal(d$la), symbol=ifelse(d$lb, "circle-open", "circle"),
                     line=list(color=ifelse(d$lb, pal(d$la), rim), width=ifelse(d$lb, 2, 0.8))),
         hovertemplate="%{text}<extra></extra>")
       n_off <- nrow(st) - nrow(d)
-      shown <- if (n_off > 0) sprintf("%d of %d sites shown; the other %d have no leaf-active median (fewer than three seasons or under five plants)", nrow(d), nrow(st), n_off)
-               else sprintf("all %d sites shown, none excluded", nrow(st))
-      lb_txt <- if (any(d$lb)) sprintf(" · open markers: %d site%s where the median is a lower bound (at least that many days)", sum(d$lb), if (sum(d$lb) == 1) "" else "s") else ""
-      ann <- list(list(text=paste0("markers only, no latitude fit: leaf-active is season length (temperature + water), so it sorts by biome, not a clean poleward law · ", shown, lb_txt),
-        x=0, y=1.06, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", align="left", font=list(size=10.5, color=muted)))
+      # one short line each, anchored above the plot, so the caveat is not clipped at the card edge
+      cap <- c("markers only, no latitude fit: leaf-active is season length (temperature + water),",
+        paste0("so it sorts by biome, not a clean poleward law · ",
+               if (n_off > 0) sprintf("%d of %d sites shown", nrow(d), nrow(st)) else sprintf("all %d sites shown, none excluded", nrow(st))),
+        if (n_off > 0) sprintf("not shown: %d with no leaf-active median (fewer than three seasons or under five plants)", n_off),
+        if (any(d$lb)) sprintf("open markers: %d site%s where the median is a lower bound (at least that many days)", sum(d$lb), if (sum(d$lb) == 1) "" else "s"))
+      ann <- list(list(text=paste(cap, collapse="<br>"),
+        x=0, y=1.0, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", yanchor="bottom", align="left", font=list(size=10.5, color=muted)))
       return(p %>% plotly_theme(legend=FALSE) %>% plotly::layout(showlegend=FALSE, annotations=ann,
+        margin=list(l=55, r=30, t=18 + 15 * length(cap), b=44),
         xaxis=list(title="Site latitude (°N)"), yaxis=list(title="Median leaf-active days per year")))
     }
     if (!("median_greenup" %in% names(st))) return(note_plot("Rebuild the data bundle to enable cross-site views", "\U0001F30E"))
@@ -1329,7 +1355,7 @@ server <- function(input, output, session) {
         ifelse(d$lb, "<br>open marker: spans run into the year's first or last visit", ""),
         ifelse(d$short, "<br>grey: fewer than three seasons behind this value; left out of the within-species fit", ""))
       return(plotly::plot_ly(d, x=~lat, y=~la, type="scatter", mode="markers", text=~hov,
-        marker=list(size=12, color=ifelse(d$lb, "rgba(0,0,0,0)", base), symbol=ifelse(d$lb, "circle-open", "circle"),
+        marker=list(size=12, color=base, symbol=ifelse(d$lb, "circle-open", "circle"),
                     line=list(color=ifelse(d$lb, base, rim), width=ifelse(d$lb, 2, 1))),
         hovertemplate="%{text}<extra></extra>") %>%
         plotly_theme(legend=FALSE) %>% plotly::layout(showlegend=FALSE,
@@ -1410,7 +1436,7 @@ server <- function(input, output, session) {
         p("Every exported column with its type, units and definition, plus the phenophase decode and the provenance of this build. It is also inside the analysis zip."),
         downloadButton("codebookCsv", "Download the codebook (CSV)", class="btn-outline-dark btn-sm")),
       div(class="about-card", h4(bs_icon("grid-3x3-gap-fill"), " The NEON series"),
-        p("This is one of a family of explorers, each built on a different NEON data product, that share the same look and state what each number can and cannot support."),
+        p("This is one of a family of explorers, each built on a different NEON data product, with the same look and the same approach to the statistics."),
         series_block(footer = FALSE)))
   })
   observeEvent(input$help, showModal(modalDialog(easyClose=TRUE, title=tagList(bs_icon("question-circle"), " How it works"),
@@ -1470,10 +1496,11 @@ server <- function(input, output, session) {
     ng <- sum(is.finite(d$greenup))
     div(class = "search-cap",
       glow_badge(sprintf("%d %s", n, if (n == 1) "site" else "sites"), DDL$primary),
-      tags$em(sprintf(" monitor %s%s ", sp, if (grepl("[.]$", sp)) "" else ".")),
-      tags$span(class = "muted", if (ng == n)
-        "Green-up day shown for every site."
-        else sprintf("%s fewer than three plants of this species have a green-up in fully visited years, most were already greening at the first visit, or the species has no calendar-year green-up (evergreen shrubs, cacti, annuals that sprout with autumn rain).",
+      # no doubled full stop after an authority ending in "L.", and the "rest" clause
+      # only when some listed site really lacks a green-up day
+      tags$em(sprintf(" monitor%s %s%s ", if (n == 1) "s" else "", sp, if (endsWith(sp, ".")) "" else ".")),
+      if (ng < n) tags$span(class = "muted",
+        sprintf("%s fewer than three plants of this species have a green-up in fully visited years, most were already greening at the first visit, or the species has no calendar-year green-up (evergreen shrubs, cacti, annuals that sprout with autumn rain).",
           if (ng == 0) "No green-up day here:" else sprintf("Green-up day shown for %d. At the others", ng))))
   })
   output$searchTaxonTbl <- DT::renderDT({

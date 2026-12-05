@@ -39,7 +39,8 @@ ui <- bslib::page_fillable(
   # Skip link: the first body child, so it is the first focusable element.
   tags$a(class = "skip", href = "#main", "Skip to main content"),
   tags$head(
-    tags$meta(name = "ddl-app-ready", content = paste0("plant-phenology-v1 build-", APP_BUILD)),
+    tags$meta(name = "neon-app-revision", content = APP_REVISION),  # read by ci/live.sh and the weekly suite probe
+    tags$meta(name = "ddl-app-ready", content = "plant-phenology-v1"),
     tags$link(rel = "stylesheet", href = asset_url("styles.css")),
     tags$link(rel = "stylesheet", href = asset_url("phe.css")),
     tags$script(src = asset_url("app.js")),
@@ -198,7 +199,7 @@ ui <- bslib::page_fillable(
             card_head("graph-down-arrow", "Is the timing shifting?",
               info_pop("Year trend", p("Per year, across plants of each species (need ", tags$b("≥3 plants"), " in a species-year to show): median ", tags$b("green-up onset"), " (when plants leaf out), or median ", tags$b("leaf-active days"), " (how long they carry leaves, the desert-safe read that works where green-up is too thin). Use ", tags$b("Show"), " to switch."))),
             div(class = "sizelab-controls", style = "margin-bottom:8px",
-              selectInput("trendMetric", tagList(bs_icon("palette"), " Show"), width = "280px",
+              selectInput("trendMetric", tagList(bs_icon("palette"), " Show"), width = "270px",
                           choices = c("Green-up onset (DOY)" = "greenup", "Leaf-active days (desert-safe)" = "leaf_active"))),
             uiOutput("trendInsight"), spin(plotlyOutput("trendPlot", height = "360px"))))),
 
@@ -231,7 +232,7 @@ ui <- bslib::page_fillable(
           h4("Phenology plots across the site"),
           p("Each marker is a NEON phenology plot, sized by how many plants are tagged there and coloured by your chosen metric.")),
           div(class = "map-controls",
-            selectInput("mapMetric", "Colour by", width = "280px", choices = c("Median green-up (DOY)" = "greenup", "Leaf-active days (desert-safe)" = "leaf_active", "Plants tagged" = "n_ind")),
+            selectInput("mapMetric", "Colour by", width = "270px", choices = c("Median green-up (DOY)" = "greenup", "Leaf-active days (desert-safe)" = "leaf_active", "Plants tagged" = "n_ind")),
             selectInput("view", "Basemap", width = "160px", choices = c("Light" = "CartoDB.Positron", "Terrain" = "Esri.WorldTopoMap", "Satellite" = "Esri.WorldImagery")))),
         uiOutput("mapCoverage"),
         card(full_screen = TRUE, spin(leafletOutput("map", height = "620px")))),
@@ -246,7 +247,7 @@ ui <- bslib::page_fillable(
                  p(class="caveat", bs_icon("exclamation-triangle"), " Sites differ in which species they monitor and how often they're visited, so read these as a ", tags$b("gradient across the network"), ", not a controlled experiment. Green-up leads with the ", tags$b("within-species"), " slope (species held constant); leaf-active is shown markers-only because it sorts by ", tags$b("biome"), ", not by a clean latitude law."))),
             p("Forty-six sites from desert to tundra, and how the calendar of the canopy shifts across the continent.")),
           div(class = "sizelab-controls",
-            selectInput("xsMetric", tagList(bs_icon("palette"), " Show"), width = "280px",
+            selectInput("xsMetric", tagList(bs_icon("palette"), " Show"), width = "270px",
               choices = c("Median green-up (DOY)" = "greenup", "Leaf-active days (desert-safe)" = "leaf_active")))),
         uiOutput("xsNudge"),
         uiOutput("gradientInsight"),
@@ -277,7 +278,7 @@ ui <- bslib::page_fillable(
             div(class = "search-controls",
               selectizeInput("searchTaxon", "Plant species", width = "100%",
                 choices = NULL, options = list(
-                  placeholder = "Type a species name, e.g. Larrea, Quercus, Prosopis…",
+                  placeholder = "Type a species name, e.g. Quercus, Pinus, Bouteloua…",
                   maxOptions = 60L))),
             uiOutput("searchTaxonCaption"),
             div(class = "search-table-wrap", DTOutput("searchTaxonTbl")))),

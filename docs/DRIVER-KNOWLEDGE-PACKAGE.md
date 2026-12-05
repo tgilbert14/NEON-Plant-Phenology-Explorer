@@ -10,6 +10,24 @@
   nor the existing temperature -> green-up vote is authorized to change or vote in
   Driver from this package.
 
+## 2026-12-04 December polish pass
+
+- Decision: `NONE / NO DRIVER BYTE CHANGE` (`app-shell`, `suite-platform`).
+- The pass fixed the page title and language, PNG export in Chromium and WebKit,
+  the picker's opening view, copy, chart captions and the README. No opportunity,
+  estimator, support, join, QC rule, threshold, bundle, index, data/runtime
+  authority or Driver artifact changed.
+- `HOLD` on the per-metric `*_n_years` companions in `individual_summary()`: a
+  `summarise()` reassigns the medians before the counts read them, so
+  `greenup_n_years`, `flower_n_years` and `leaf_active_n_years` are 0 or 1, not
+  the number of contributing years (SRER 33 of 219 plants and HARV 181 of 216
+  have a green-up median from 2 or more years; STER none). The medians and
+  `n_years` are unaffected. Do not read these columns as support counts in Driver
+  until the code is fixed and the bundles rebuilt.
+- `CONTEXT`: the green-up year-outlier QC flag compares linear day of year, so a
+  late-December green-up is reported as hundreds of days late; 13 of the 57 flags
+  at SJER are such year-boundary wraps. It is a review flag, not a Driver input.
+
 ## 2026-10-26 bracketed estimand (hk follow-ups and audit items)
 
 - Decision: `HOLD / NO DRIVER BYTE CHANGE` (`scientific-contract`,

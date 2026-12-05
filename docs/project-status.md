@@ -5,9 +5,10 @@
 > current after every review or ship. Depth: `README.md`, `DEPLOY.md`,
 > `docs/BUILD-TEST-HANDOFF.md`, `docs/DRIVER-KNOWLEDGE-PACKAGE.md`.
 
-**Last updated:** 2026-10-26, on PR #14 (branch `fix/phenology-audit-12-13`), which
+**Last updated:** 2026-12-04, on PR #14 (branch `fix/phenology-audit-12-13`), which
 closes the 2026-10-18 suite audit findings for this repo and carries hk's follow-ups.
-Not yet merged or deployed.
+It now contains `master` as of 2026-12-04 (the suite `check` and `live` workflows,
+`ci/`, the December README and the MIT license). Not yet merged or deployed.
 
 ## Stage
 - Live app and Pages cover are the pre-#14 release (`master`). PR #14 carries the
@@ -52,23 +53,30 @@ Not yet merged or deployed.
   About, CC BY 4.0. About also names NEON's 2026 scope cut (phenology at core sites
   only from 2026; DELA closed on 2025-12-31).
 - **Pipeline:**
-  - A refresh-ready issue for Tim, closed on deploy.
-  - A NEON release and issue-log watch.
-  - neonUtilities 4.0.1 pinned.
-  - A build-fingerprint deploy smoke that also checks the title and lang.
-  - The fetch fails loudly on any site error.
+  - The fetch asks NEON for the pinned release by name and fails loudly on any site
+    error.
+  - CI, the live check and the refresh workflow are `master`'s (`check.yml`,
+    `live.yml`, `refresh-data.yml`, `ci/`). The 2026-12-04 merge of `master` did
+    not carry three October additions to `refresh-data.yml`: the refresh-ready
+    issue, the in-workflow NEON release and issue-log watch, and the
+    neonUtilities 4.0.1 pin. The suite probe already reports a NEON release newer
+    than the pinned one.
 
 ## Post-merge steps
-1. Promote nothing by hand: the merge commit's CI must pass with the validator's
-   manifest.
-2. Dispatch `refresh-data.yml` with `skip_download=false` from `master`; review and
-   merge the automation PR it opens. It should reproduce the bundles; review its
-   `inds` diff, because the identity-row rule (latest editedDate wins) first acts on
-   raw data there.
+1. Promote nothing by hand: the merge commit's `check` must pass.
+2. Do not merge a refresh candidate that was built before this merge: its bundles
+   were built with the old method and would conflict with, or undo, the ones
+   here. Dispatch `refresh-data.yml` with `skip_download=false` from the new
+   `master`, then review and merge the candidate it publishes. It should reproduce the bundles; review
+   its `inds` diff, because the identity-row rule (latest editedDate wins) first
+   acts on raw data there.
 3. Set `CARTO_BASEMAP_KEY` on the Connect content and republish if the Light map
    still shows the Esri grey canvas.
-4. Confirm Connect deploys the merge: the post-deploy smoke must see
-   `plant-phenology-v1 build-<id>`.
+4. Confirm Connect deploys the merge: the `live` workflow waits for
+   `<meta name="neon-app-revision">` to equal the md5 of the merged
+   `manifest.json`.
+5. Retake the README screenshots in `assets/`: they were taken on `master` and
+   show the old green-up numbers.
 
 ## Deliberately deferred / non-goals
 - **PUUM (Pu'u Maka'ala, Hawaii).** NEON has released plant phenology for PUUM, but it
@@ -105,7 +113,9 @@ Not yet merged or deployed.
 
 ## Owner decisions open
 - PUUM: include or exclude (above).
-- Branch protection on `master` (a ruleset requiring the `contracts` check).
+- Branch protection on `master` (a ruleset requiring the `check` workflow).
+- Whether `refresh-data.yml` should open a refresh-ready issue and pin
+  neonUtilities, as the October branch did (above).
 - `CARTO_BASEMAP_KEY` on the Connect content.
 - Deleting merged branches (`delete_branch_on_merge` is off; 6 of 7 non-default
   branches were merged at the audit).
