@@ -108,7 +108,10 @@ It now contains `master` as of 2026-12-04 (the suite `check` and `live` workflow
   - the number of plants and the spread beside each headline;
   - a strict minimum for leaf-active beside the midpoint value, and a
     threshold-sensitivity table in `verify_bundle.R`;
-  - range sites drawn open on the latitude plot.
+  - range sites drawn open on the latitude plot;
+  - the within-species trend check (fit C) replaced by year effects from a
+    two-way year and species model. C is a gate only: it under-reads a shared
+    trend, so the app never prints its slope (hk).
 - **Infraspecific keying of the within-species gradient.** Only nominate varieties
   (the epithet repeats the species, as in "Acer rubrum L. var. rubrum") should merge
   into their species, at the plant level; every other variety stays separate (iris).

@@ -688,8 +688,10 @@ server <- function(input, output, session) {
     if (identical(v$verdict, "depends") && identical(v$reason, "species")) return(insight_banner("question-circle", tone = "navy",
       HTML(sprintf("The direction here is not confirmed within species. The monitored-species %s summary changes %.1f days/yr (95%% interval %.1f to %.1f across <b>%d</b> annual medians), but the species watched changed from year to year. %s, so no direction is claimed.%s",
         noun, v$slope, v$lo, v$hi, v$ny,
-        if (is.finite(v$slope_within)) sprintf("With each species compared only with its own other years, the change is %.1f days/yr (95%% interval %.1f to %.1f)", v$slope_within, v$lo_within, v$hi_within)
-        else "Too few species have two solid years to compare each with its own other years",
+        # fit C is a gate, not an estimate (it under-reads a shared trend), so its slope is not printed
+        if (!is.finite(v$slope_within)) "Too few species have two solid years to compare each with its own other years"
+        else if (v$lo_within > 0 || v$hi_within < 0) "With each species compared only with its own other years, the change points the other way"
+        else "With each species compared only with its own other years, the change cannot be told from zero",
         left_txt(v$n_left_out)))))
     if (identical(v$verdict, "depends")) return(insight_banner("question-circle", tone = "navy",
       HTML(sprintf("The direction here depends on how the left-out points are treated. Without them the monitored-species %s summary changes %.1f days/yr (95%% interval %.1f to %.1f across <b>%d</b> annual medians); with every point as recorded the fit does not agree, so no direction is claimed.%s",

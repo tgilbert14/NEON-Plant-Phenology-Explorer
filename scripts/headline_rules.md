@@ -205,4 +205,7 @@ greenup_supported; n_leaf_supported_years = years with leaf_supported.
 
 Amended 2026-12-04 (fit C; hk's review of pull request 14, wording signed by iris). The
 species behind a year median change from year to year, so fit A can move when no species
-did. On the RELEASE-2026 bundles no site states a direction under this rule.
+did. On the RELEASE-2026 bundles no site states a direction under this rule. Fit C is a
+gate, not an estimate: it centres on species but not on year, so species that joined late
+pull its slope toward zero (hk measured a median of 65% of an injected shared trend). It
+can withhold a real direction and does not invent one; its slope is never shown.

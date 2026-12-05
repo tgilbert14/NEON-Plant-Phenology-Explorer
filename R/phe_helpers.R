@@ -780,7 +780,11 @@ trend_hollow <- function(tr) {
 # did. A direction is claimed only when C also excludes zero on A's side;
 # otherwise, or when C cannot be fitted, "depends" with reason "species" (the
 # direction is not confirmed within species; C spanning zero can also be low
-# power). n_left_out = hollow points; site_yr = fit A's year medians.
+# power). C is a gate, not an estimate: it centres on species but not on year,
+# so species that joined late pull its slope toward zero (hk measured a median
+# of 65% of an injected shared trend). It can withhold a real direction and
+# never invents one, and no caller prints slope_within.
+# n_left_out = hollow points; site_yr = fit A's year medians.
 trend_verdict <- function(tr, hollow = trend_hollow(tr), min_years = TREND_MIN_YEARS) {
   yr_med <- function(d) {
     if (!nrow(d)) return(tibble::tibble(year = integer(), onset = numeric()))
@@ -1231,7 +1235,9 @@ within_species_gradient <- function(national_onsets, value = "greenup", years = 
   v <- suppressWarnings(as.numeric(no[[value]])); ny <- suppressWarnings(as.numeric(no[[years]]))
   has_site <- "site" %in% names(no)
   ok_val <- is.finite(v) & is.finite(no$lat) & !is.na(no$scientificName)
-  is_bound <- if (!is.null(bound) && bound %in% names(no)) no[[bound]] %in% TRUE else rep(FALSE, nrow(no))
+  # a named bound column that is absent fails closed: no fit, not a fit through bounds
+  if (!is.null(bound) && !(bound %in% names(no))) return(NULL)
+  is_bound <- if (!is.null(bound)) no[[bound]] %in% TRUE else rep(FALSE, nrow(no))
   enough <- !is.na(ny) & ny >= min_years
   keep <- ok_val & enough & !is_bound
   if (!any(keep)) return(NULL)

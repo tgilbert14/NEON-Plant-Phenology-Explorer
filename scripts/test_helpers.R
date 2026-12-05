@@ -530,8 +530,10 @@ g_b1 <- within_species_gradient(gb, value = "leaf_active", years = "leaf_n_years
 check(g_b0$n_sites == 8L && g_b0$n_excluded_bound == 0L &&
         g_b1$n_sites == 6L && g_b1$n_excluded_bound == 2L && identical(g_b1$excluded_bound_sites, c("S07", "S08")) &&
         identical(g_b1$excluded_sites, character(0)) && g_b1$slope > g_b0$slope &&
-        is.null(within_species_gradient(gb, value = "leaf_active", years = "leaf_n_years", bound = "leaf_active_lower_bound", min_sites = 7)),
-      "gradient leaves lower-bound sites out of the leaf-active fit and names them")
+        is.null(within_species_gradient(gb, value = "leaf_active", years = "leaf_n_years", bound = "leaf_active_lower_bound", min_sites = 7)) &&
+        # a bound column that is named but absent gives no fit, never a fit through the bounds
+        is.null(within_species_gradient(gb, value = "leaf_active", years = "leaf_n_years", bound = "no_such_column")),
+      "gradient leaves lower-bound sites out of the leaf-active fit, names them, and fails closed without the flag")
 # national_onsets rows carry the years behind each value: 2019 is fully visited
 # but has no leaf row (Leaves scored 'no'), so leaf_n_years is 2 of 3.
 yo <- bind_rows(lapply(2019:2021, function(y) bind_rows(lapply(c("W1", "W2", "W3"), function(id) bind_rows(

@@ -6,10 +6,13 @@ work and re-read the latest entry immediately before appending or revising it.
 
 ## 2026-12-04 22:45 MST (2026-12-05 05:45 UTC) - [Claude] PR #14 brought up to `master`, reviewed again, not merged
 
+Revised 22:51 MST the same evening, after hk's re-check of the review fixes.
+
 - Scope: worktree branch `pr14/merge-master`, pushed to
   `fix/phenology-audit-12-13` (PR #14). `origin/master` `a2cbd6a` was merged
   into the October head `1e6f5f8` (merge base `b6bc165`, 16 conflicted files);
-  the merge commit is `7479d2b`, and one commit of review fixes follows it.
+  the merge commit is `7479d2b`, and two commits of review fixes follow it
+  (`b9a2fcd` and the one that carries this line).
   Nothing was merged to `master`, dispatched or deployed. The owner's clone was
   only fetched.
 - Why now: on `master`, `individual_summary()` reassigns `greenup`, `flower`,
@@ -112,9 +115,24 @@ work and re-read the latest entry immediately before appending or revising it.
        4 to 15 days late).
   - hk's caveat for the post-merge refresh: it re-derives every cut from raw
     NEON, and LAJA, SRER and SERC can change display status on a handful of rows.
-  - hk was asked to re-check the two must-fix implementations (fit C and the
-    `bound` argument) on the final tree. Its answer had not come back when
-    this entry was written; the PR #14 description records it.
+  - hk re-checked both must-fix implementations on `b9a2fcd` and confirmed both:
+    `trend_verdict()` matches an independent base-R recomputation on all 84 trend
+    tables (of 51 fitted series none claims a direction), and the gradient
+    matches an independent fit with TREE and UNDE named. Two points from that
+    check are in the second review commit:
+    - fit C is a gate, not an estimate. It centres on species but not on year,
+      so species that joined late pull its slope toward zero (hk measured a
+      median of 65% of an injected shared trend). The banner no longer prints
+      its slope; it says the within-species change "cannot be told from zero".
+      As a gate C can only withhold a direction, never add one.
+    - a `bound` column that is named but absent now returns NULL (no fit)
+      instead of silently fitting through the bounds; a test covers it.
+  - Deferred with the list above, 8: hk would replace fit C with year effects
+    from `lm(onset ~ factor(year) + factor(scientificName))`, which returns the
+    whole of an injected trend. Under it JERC reads -2.8 days/yr (-5.4 to -0.2)
+    where C reads -1.9 (-4.8 to 1.0); hk would still withhold JERC (its interval
+    spans zero in five of seven leave-one-year-out fits). ABBY, SCBI and OAES
+    stay unconfirmed either way.
 - Commands and results (macOS, R 4.5.2, Node 24):
   - `node ci/manifest.mjs fix`: 63 files, 92 package records unchanged from
     `master`, `R/report_pdf.R` added.
@@ -133,8 +151,9 @@ work and re-read the latest entry immediately before appending or revising it.
     horizontal overflow at 375 px; no server or console errors.
     `phe_report_pdf()` wrote a PDF for SRER, STER, ONAQ and LAJA.
   - Browser on the final tree (port 7481): the ABBY trend banner reads "The
-    direction here is not confirmed within species" with the within-species
-    change of 1.2 days/yr (-1.8 to 4.3); the Across sites leaf-active banner
+    direction here is not confirmed within species ... With each species
+    compared only with its own other years, the change cannot be told from
+    zero, so no direction is claimed"; the Across sites leaf-active banner
     gives red maple over 6 sites, -8.5 days per degree, and names TREE and UNDE
     as left out; the SRER Overview reads "The median green-up day lies between
     Mar 14 and Apr 01 (day 73 to 91)"; the ONAQ Overview calls "at least 100
