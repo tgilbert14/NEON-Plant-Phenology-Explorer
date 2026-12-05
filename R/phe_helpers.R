@@ -1051,6 +1051,7 @@ greenup_loo_days <- function(status, raw = NA_real_, hi = NA_real_, loyo_lo = NA
   if (!status %in% c("point", "range", "upper_bound")) return(NA_integer_)
   loo_days(if (identical(status, "upper_bound")) hi else raw, c(loyo_lo, loyo_hi, loso_lo, loso_hi))
 }
+LOO_NOT_A_MARGIN <- "This checks single years and species; it is not a margin of error."
 # "Leaving out any one year or any one species moves this day by up to N days."
 # Names only the refits that exist (one year needs 2 years, one species 2
 # voters). NA when greenup_loo_days() is NA. The thing that moves is named for
@@ -1064,16 +1065,20 @@ greenup_loo_sentence <- function(status, raw = NA_real_, hi = NA_real_, loyo_lo 
   yr <- any(is.finite(c(loyo_lo, loyo_hi))); sp <- any(is.finite(c(loso_lo, loso_hi)))
   what <- paste(c(if (yr) "any one year", if (sp) "any one species"), collapse = " or ")
   day <- switch(as.character(status), range = "the median", upper_bound = "this bound", "this day")
-  if (n == 0L) sprintf("Leaving out %s does not move %s.", what, day)
-  else sprintf("Leaving out %s moves %s by up to %d day%s.", what, day, n, if (n == 1L) "" else "s")
+  # a check of single years and species, not a margin of error: resampling the
+  # monitored years moves the day further than this at 34 of 35 sites
+  paste(if (n == 0L) sprintf("Leaving out %s does not move %s.", what, day)
+        else sprintf("Leaving out %s moves %s by up to %d day%s.", what, day, n, if (n == 1L) "" else "s"),
+        LOO_NOT_A_MARGIN)
 }
 # The same for the leaf-active median (section 8 value, one year left out).
 leaf_loo_days <- function(value, loyo_lo = NA_real_, loyo_hi = NA_real_) loo_days(value, c(loyo_lo, loyo_hi))
 leaf_loo_sentence <- function(value, loyo_lo = NA_real_, loyo_hi = NA_real_) {
   n <- leaf_loo_days(value, loyo_lo, loyo_hi)
   if (is.na(n)) return(NA_character_)
-  if (n == 0L) "Leaving out any one year does not move the leaf-active median."
-  else sprintf("Leaving out any one year moves the leaf-active median by up to %d day%s.", n, if (n == 1L) "" else "s")
+  paste(if (n == 0L) "Leaving out any one year does not move the leaf-active median."
+        else sprintf("Leaving out any one year moves the leaf-active median by up to %d day%s.", n, if (n == 1L) "" else "s"),
+        LOO_NOT_A_MARGIN)
 }
 # "A", "A and B", "A, B and C"
 and_list <- function(x) if (length(x) < 2L) paste(x) else paste(paste(x[-length(x)], collapse = ", "), "and", x[length(x)])
@@ -1399,13 +1404,13 @@ trend_verdict <- function(tr, hollow = trend_hollow(tr), min_years = TREND_MIN_Y
 # above 0": "-2.8 to 0.0" beside a sentence about an interval that excludes zero
 # (ORNL green-up, -2.79 to -0.04) read as a contradiction.
 TREND_SENTENCES <- c(
-  none = "Across {ny} years ({species_min} to {species_max} species a year), with each species compared with itself, {noun} showed no detectable shift ({slope} days/yr, 95% interval {lo} to {hi}).",
-  one_year = "Across {ny} years ({species_min} to {species_max} species a year), with each species compared with itself, {noun} changed {slope} days/yr (95% interval {lo} to {hi}), but the interval reaches zero when a single year is left out ({loyo_same} of {loyo_n} hold), so no direction is claimed.",
+  none = "Across {ny} years ({species_min} to {species_max} species a year), with each species compared with itself, this record cannot show whether {noun} shifted: the fitted change is {slope} days/yr, and anything from {lo} to {hi} fits (95% interval).",
+  one_year = "Across {ny} years ({species_min} to {species_max} species a year), with each species compared with itself, the fitted change in {noun} is {slope} days/yr (95% interval {lo} to {hi}). Leaving out one year at a time, the interval reaches zero in {loyo_reach} of {loyo_n} refits, so no direction is claimed.",
   left_out = "The direction here depends on how the left-out points are treated. Without them the monitored-species {noun} summary changes {slope} days/yr (95% interval {lo} to {hi} across {ny} years); with every point as recorded the fit does not agree, so no direction is claimed.",
   direction = "Across {ny} years ({species_min} to {species_max} species a year), with each species compared with itself, {noun} changed {abs_slope} days/yr {dir} (95% interval {lo} to {hi}).",
-  too_short = "Only {ny} years here can be compared within species; about {min_years} are needed.",
-  too_short_one = "Only 1 year here can be compared within species; about {min_years} are needed.",
-  too_short_zero = "No year here can be compared within species; about {min_years} are needed.")
+  too_short = "Only {ny} years here can be compared within species; no line is fitted below {min_years}.",
+  too_short_one = "Only 1 year here can be compared within species; no line is fitted below {min_years}.",
+  too_short_zero = "No year here can be compared within species; no line is fitted below {min_years}.")
 trend_sentence <- function(v, noun, dir = NULL, min_years = TREND_MIN_YEARS) {
   if (is.null(v) || is.null(v$verdict)) return(NA_character_)
   key <- switch(v$verdict, none = "none", too_short = "too_short", up = , down = "direction",
@@ -1420,7 +1425,8 @@ trend_sentence <- function(v, noun, dir = NULL, min_years = TREND_MIN_YEARS) {
   int <- function(x) if (length(x) && is.finite(x)) as.character(as.integer(x)) else "n/a"
   vals <- c(ny = int(v$ny), species_min = int(v$species_min), species_max = int(v$species_max),
             noun = noun, slope = f1(v$slope), abs_slope = f1(abs(v$slope)), lo = fb(v$lo), hi = fb(v$hi),
-            loyo_same = int(v$loyo_same), loyo_n = int(v$loyo_n), dir = dir %||% "",
+            loyo_same = int(v$loyo_same), loyo_n = int(v$loyo_n),
+            loyo_reach = if (length(v$loyo_n) && length(v$loyo_same) && is.finite(v$loyo_n) && is.finite(v$loyo_same)) int(v$loyo_n - v$loyo_same) else "n/a", dir = dir %||% "",
             min_years = int(min_years))
   out <- TREND_SENTENCES[[key]]
   for (nm in names(vals)) out <- gsub(paste0("{", nm, "}"), vals[[nm]], out, fixed = TRUE)

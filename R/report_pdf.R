@@ -466,9 +466,12 @@ phe_report_pdf <- function(file, site, label, inds, obs, ind_summary, site_row,
   else "median days carrying leaves per plant-year, supported years only"
   # the leaf status in one line
   la_explain <- if (is.na(la)) NA_character_ else if (la_status == "lower_bound")
-    sprintf(paste("Leaf-active %s: %s of leaf plant-years run into the year's first or last visit, and the visits allow up to",
+    (if (is.na(la_min))   # no floor to name: say nothing about a shortest period
+       sprintf(paste("Leaf-active %s: %s of leaf plant-years run into the year's first or last visit, and with the unwatched ends of the year counted it could be up to",
+                     "%s days."), la_lab, rp_pct(la_edge), rp_int(la_hi))
+     else sprintf(paste("Leaf-active %s: %s of leaf plant-years run into the year's first or last visit, and with the unwatched ends of the year counted it could be up to",
                   "%s days, so %s is the shortest the leaf period could be, not its full length."),
-            la_lab, rp_pct(la_edge), rp_int(la_hi), rp_int(if (is.na(la_min)) la else la_min))
+            la_lab, rp_pct(la_edge), rp_int(la_hi), rp_int(la_min)))
   else sprintf("Leaf-active %s: the spans the visits allow add less than 14 days, so the median is read as the leaf period.", la_lab)
   # how far the leaf-active median moves with one year left out (section 8c)
   la_loo <- tryCatch(leaf_loo_sentence(la, rp_num(g("leaf_loyo_lo")), rp_num(g("leaf_loyo_hi"))), error = function(e) NA_character_)
@@ -671,7 +674,7 @@ phe_report_pdf <- function(file, site, label, inds, obs, ind_summary, site_row,
     "Treat a Young-leaves green-up as the same day-for-day event as bud-break; it is the first new-leaf flush of drought-deciduous shrubs.",
     "Read a green-up range as a confidence interval; it bounds visit spacing and censoring, not sampling error.",
     "Give a green-up where most plants were already greening at their first visit (an upper bound only), or from fewer than three seasons.",
-    sprintf("Give one green-up day where half or fewer the species start within %d days of the median; the report gives where the species lie.", as.integer(SPECIES_NEAR_DAYS)),
+    sprintf("Give one green-up day where half or fewer of the species start within %d days of the median; the report gives where the species lie.", as.integer(SPECIES_NEAR_DAYS)),
     "Read \"at least N days\" of leaf-active as the full leaf period; N is the span the visits prove, and those spans run into the year's first or last visit.",
     "Give a trend direction that changes when the left-out points are put back or when any single year is left out; those trends claim no direction.",
     "Fit a leaf-active slope through lower-bound sites or points; they are left out.",

@@ -433,17 +433,17 @@ check(v_up$verdict == "up" && r3(v_up$slope) == 2 && r3(v_up$lo) == 1.717 && r3(
         v_apart$verdict == "too_short" && v_apart$ny == 4L && is.na(v_apart$slope),
       "fit W recovers a shared 2-day shift, widens when the species swap, and needs linked years")
 check(identical(trend_sentence(v_mix, "green-up"),
-                paste("Across 6 years (1 to 2 species a year), with each species compared with itself, green-up",
-                      "showed no detectable shift (0.1 days/yr, 95% interval -0.3 to 0.5).")) &&
+                paste("Across 6 years (1 to 2 species a year), with each species compared with itself, this record cannot show",
+                      "whether green-up shifted: the fitted change is 0.1 days/yr, and anything from -0.3 to 0.5 fits (95% interval).")) &&
         identical(trend_sentence(v_up, "green-up", "later"),
                   paste("Across 8 years (2 to 2 species a year), with each species compared with itself, green-up",
                         "changed 2.0 days/yr later (95% interval 1.7 to 2.3).")) &&
-        grepl("(4 of 6 hold)", trend_sentence(v_base, "green-up"), fixed = TRUE) &&
-        identical(trend_sentence(v_short, "green-up"), "Only 4 years here can be compared within species; about 6 are needed.") &&
+        grepl("reaches zero in 2 of 6 refits", trend_sentence(v_base, "green-up"), fixed = TRUE) &&
+        identical(trend_sentence(v_short, "green-up"), "Only 4 years here can be compared within species; no line is fitted below 6.") &&
         identical(trend_sentence(list(verdict = "none", slope = -0.04, lo = -0.5, hi = 0.4, ny = 6L, species_min = 1L,
                                       species_max = 2L), "green-up") ,
-                  paste("Across 6 years (1 to 2 species a year), with each species compared with itself, green-up",
-                        "showed no detectable shift (0.0 days/yr, 95% interval -0.5 to 0.4).")),
+                  paste("Across 6 years (1 to 2 species a year), with each species compared with itself, this record cannot show",
+                        "whether green-up shifted: the fitted change is 0.0 days/yr, and anything from -0.5 to 0.4 fits (95% interval).")),
       "trend sentences print W's numbers to 0.1 and never -0.0")
 
 # 5. Leaf spans with the year-boundary bridge.
@@ -969,17 +969,17 @@ check(identical(loo_days(100, c(98, 103, NA)), 3L) && is.na(loo_days(NA, c(1, 2)
         identical(greenup_loo_days("upper_bound", 60, 74, 70, 94, 72, 80), 20L) &&
         is.na(greenup_loo_days("species_spread", 68, NA, 60, 84, 52, 70)) && is.na(greenup_loo_days("short_record")) &&
         identical(greenup_loo_sentence("point", 116, 118, 115, 117, 114, 118),
-                  "Leaving out any one year or any one species moves this day by up to 2 days.") &&
+                  "Leaving out any one year or any one species moves this day by up to 2 days. This checks single years and species; it is not a margin of error.") &&
         identical(greenup_loo_sentence("range", 82, 86, 80, 88, 79, 83),
-                  "Leaving out any one year or any one species moves the median by up to 6 days.") &&
+                  "Leaving out any one year or any one species moves the median by up to 6 days. This checks single years and species; it is not a margin of error.") &&
         identical(greenup_loo_sentence("upper_bound", 60, 74, 70, 94, 72, 80),
-                  "Leaving out any one year or any one species moves this bound by up to 20 days.") &&
-        identical(greenup_loo_sentence("upper_bound", 60, 74, 74, 74, NA, NA), "Leaving out any one year does not move this bound.") &&
-        identical(greenup_loo_sentence("point", 100, 101, 99, 101, NA, NA), "Leaving out any one year moves this day by up to 1 day.") &&
-        identical(greenup_loo_sentence("point", 100, 101, NA, NA, 100, 100), "Leaving out any one species does not move this day.") &&
+                  "Leaving out any one year or any one species moves this bound by up to 20 days. This checks single years and species; it is not a margin of error.") &&
+        identical(greenup_loo_sentence("upper_bound", 60, 74, 74, 74, NA, NA), "Leaving out any one year does not move this bound. This checks single years and species; it is not a margin of error.") &&
+        identical(greenup_loo_sentence("point", 100, 101, 99, 101, NA, NA), "Leaving out any one year moves this day by up to 1 day. This checks single years and species; it is not a margin of error.") &&
+        identical(greenup_loo_sentence("point", 100, 101, NA, NA, 100, 100), "Leaving out any one species does not move this day. This checks single years and species; it is not a margin of error.") &&
         is.na(greenup_loo_sentence("species_spread", 68, NA, 60, 84, 52, 70)) && is.na(greenup_loo_sentence("point", 100, 101)) &&
-        identical(leaf_loo_sentence(358, 306, 361), "Leaving out any one year moves the leaf-active median by up to 52 days.") &&
-        identical(leaf_loo_sentence(200, 200, 200), "Leaving out any one year does not move the leaf-active median.") &&
+        identical(leaf_loo_sentence(358, 306, 361), "Leaving out any one year moves the leaf-active median by up to 52 days. This checks single years and species; it is not a margin of error.") &&
+        identical(leaf_loo_sentence(200, 200, 200), "Leaving out any one year does not move the leaf-active median. This checks single years and species; it is not a margin of error.") &&
         is.na(leaf_loo_sentence(NA, 1, 2)) && is.na(leaf_loo_sentence(200)),
       "leave-one-out sentences: the largest move from the anchor (hi for an upper bound, named 'this bound'), only the refits that exist, none where no day is shown")
 check(identical(leaf_label_vec(c(100, 336, NA, 200), c(TRUE, TRUE, FALSE, FALSE), c(81, 322, NA, 190)),
@@ -997,38 +997,38 @@ check(length(onaq_lb) > 0L && !any(onaq_lab[onaq_lb] == "n/a") &&
       sprintf("ONAQ plants: all %d 'at least' labels print the span the visits prove, below the midpoint value", length(onaq_lb)))
 v_zero <- utils::modifyList(v_short, list(ny = 0L)); v_one <- utils::modifyList(v_short, list(ny = 1L))
 check(identical(trend_sentence(ornl, "green-up"),
-                paste("Across 8 years (2 to 20 species a year), with each species compared with itself, green-up changed",
-                      "-1.4 days/yr (95% interval -2.8 to just below 0), but the interval reaches zero when a single year is",
-                      "left out (0 of 8 hold), so no direction is claimed.")) &&
-        grepl("leaf-active days showed no detectable shift (-9.5 days/yr, 95% interval -37.3 to 18.4).",
+                paste("Across 8 years (2 to 20 species a year), with each species compared with itself, the fitted change in",
+                      "green-up is -1.4 days/yr (95% interval -2.8 to just below 0). Leaving out one year at a time, the",
+                      "interval reaches zero in 8 of 8 refits, so no direction is claimed.")) &&
+        grepl("whether leaf-active days shifted: the fitted change is -9.5 days/yr, and anything from -37.3 to 18.4 fits (95% interval).",
               trend_sentence(cper, "leaf-active days"), fixed = TRUE) &&
-        grepl("(-1.6 days/yr, 95% interval -3.1 to just above 0).", trend_sentence(list(verdict = "none", slope = -1.6, lo = -3.1,
+        grepl("is -1.6 days/yr, and anything from -3.1 to just above 0 fits", trend_sentence(list(verdict = "none", slope = -1.6, lo = -3.1,
               hi = 0.03, ny = 8L, species_min = 3L, species_max = 20L), "green-up"), fixed = TRUE) &&
-        grepl("(1.0 days/yr, 95% interval 0.0 to 2.0).", trend_sentence(list(verdict = "none", slope = 1, lo = 0, hi = 2, ny = 8L,
+        grepl("is 1.0 days/yr, and anything from 0.0 to 2.0 fits", trend_sentence(list(verdict = "none", slope = 1, lo = 0, hi = 2, ny = 8L,
               species_min = 3L, species_max = 20L), "green-up"), fixed = TRUE) &&
-        identical(trend_sentence(v_zero, "leaf-active days"), "No year here can be compared within species; about 6 are needed.") &&
-        identical(trend_sentence(v_one, "green-up"), "Only 1 year here can be compared within species; about 6 are needed."),
+        identical(trend_sentence(v_zero, "leaf-active days"), "No year here can be compared within species; no line is fitted below 6.") &&
+        identical(trend_sentence(v_one, "green-up"), "Only 1 year here can be compared within species; no line is fitted below 6."),
       "trend banner: past tense, an interval bound that rounds to zero keeps its side (ORNL), and 0 or 1 year reads as a sentence")
 onaq_row <- site_row("ONAQ"); laja_row <- site_row("LAJA"); blan_row <- site_row("BLAN")
 check(identical(vl(tile(srer)), list(value = "Day 22 to 90", label = "green-up, half the species")) &&
         identical(note(srer), "No single green-up day: the 12 species start from day 6 to day 216. 1 of them has only two seasons.") &&
         is.na(gloo(srer)) && identical(llab(srer), "358 days") &&
-        identical(lloo(srer), "Leaving out any one year moves the leaf-active median by up to 52 days.") &&
+        identical(lloo(srer), "Leaving out any one year moves the leaf-active median by up to 52 days. This checks single years and species; it is not a margin of error.") &&
         identical(vl(tile(laja_row)), list(value = "Day 149 to 196", label = "green-up, half the species")) &&
         identical(note(laja_row), "No single green-up day: the 9 species start from day 100 to day 234.") &&
         identical(llab(laja_row), "at least 322 days"),
       "SRER and LAJA show where their species lie and no single day; LAJA's leaf label prints the 322 days the visits prove")
 check(identical(tile(harv)$value, "116") &&
         identical(note(harv), "Median over 19 species (199 plants). Half the species: day 106 to 120.") &&
-        identical(gloo(harv), "Leaving out any one year or any one species moves this day by up to 2 days.") &&
+        identical(gloo(harv), "Leaving out any one year or any one species moves this day by up to 2 days. This checks single years and species; it is not a margin of error.") &&
         identical(note(tree), "Median over 19 species, 16 of them with only two seasons (178 plants). Half the species: day 94 to 126.") &&
         identical(tile(onaq_row)$value, "74 or earlier") &&
         identical(note(onaq_row), "Most plants were already greening at the first visit. Median over 8 species, 2 of them with only two seasons (139 plants).") &&
-        identical(gloo(onaq_row), "Leaving out any one year or any one species moves this bound by up to 20 days.") &&
+        identical(gloo(onaq_row), "Leaving out any one year or any one species moves this bound by up to 20 days. This checks single years and species; it is not a margin of error.") &&
         identical(llab(onaq_row), "at least 81 days") &&
         identical(tile(blan_row)$value, "66 to 86") &&
         identical(note(blan_row), "Median over 19 species, 2 of them with only two seasons (179 plants). It lies between day 66 and day 86.") &&
-        identical(gloo(blan_row), "Leaving out any one year or any one species moves the median by up to 6 days."),
+        identical(gloo(blan_row), "Leaving out any one year or any one species moves the median by up to 6 days. This checks single years and species; it is not a margin of error."),
       "HARV, TREE, ONAQ and BLAN: the line under the tile and the leave-one-out sentence print the sheet's numbers")
 # Every site of the committed index: a tile, a line and a label that are whole
 # sentences with their numbers (no "n/a", "NA" or dash where a number belongs).

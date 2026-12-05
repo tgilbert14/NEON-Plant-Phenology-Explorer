@@ -771,6 +771,11 @@ server <- function(input, output, session) {
         sp$who, doy_to_month(sp$lo), doy_to_month(sp$hi), sp$lo, sp$hi)
       else "The species here do not share one green-up season, so no single day is shown."
     }
+    # monsoon desert: a perennial grass is counted at its first flush of the
+    # calendar year, so the summer green-up is not in this date
+    if (!is.null(gu_spread) && exists("CLIM") && !is.null(CLIM) &&
+        identical(tryCatch(climate_setting(CLIM, rv$site)$setting, error = function(e) NULL), "monsoon_desert"))
+      gu_spread <- paste(gu_spread, "A plant's green-up is its first flush of the calendar year, so grasses that grow again with the summer rain are counted at their winter start.")
     # thin green-up coverage: lead with leaf-active days, keep green-up with its
     # coverage clause (same gate as the hero tile and the metric defaults)
     gu_share <- greenup_coverage(rv$ind_summary)
@@ -788,11 +793,11 @@ server <- function(input, output, session) {
       } else if (!is.null(gu_spread)) paste(c(gu_spread, la_sentence), collapse = " ")
       else if (!is.null(gu_phrase) && gu_range)
         sprintf("The median green-up day %s%s.", gu_phrase, if (!is.null(la_words)) sprintf(", and the typical plant carries leaves %s a year", la_words) else "")
-      else if (!is.null(gu_phrase)) sprintf("The typical plant greens up %s%s.", gu_phrase, la_txt)
+      else if (!is.null(gu_phrase)) sprintf("Green-up here is typically %s%s.", gu_phrase, la_txt)
       else NULL
     if (!is.null(gu_txt)) pts <- c(pts, gu_txt)
     if (!is.null(gu_txt) && is.finite(la) && la_lb)
-      pts <- c(pts, sprintf("Leaf-active days here are a lower bound: %s of leaf plant-years run into the year's first or last visit, and the visits allow up to %s days. Read %s as a low estimate of the leaf period, not its full length.",
+      pts <- c(pts, sprintf("Leaf-active days here are a lower bound: %s of leaf plant-years run into the year's first or last visit, and with the unwatched ends of the year counted it could be up to %s days. Read %s as a low estimate of the leaf period, not its full length.",
         if (is.finite(g$la_edge)) sprintf("%d%%", round(g$la_edge * 100)) else "many",
         if (is.finite(g$la_hi)) round(g$la_hi) else "more", site_la_lab(g)))
     { ut <- uncertain_txt(g); if (!is.null(ut)) pts <- c(pts, ut) }
@@ -1000,7 +1005,7 @@ server <- function(input, output, session) {
     if (identical(v$verdict, "too_short")) return(insight_banner("hourglass-split", tone = "navy",
       HTML(paste0(txt, left_txt(v$n_left_out)))))
     if (v$verdict %in% c("none", "depends")) return(insight_banner(
-      if (identical(v$verdict, "none")) "dash-circle" else "question-circle", tone = "navy",
+      "question-circle", tone = "navy",
       HTML(paste0(txt, left_txt(v$n_left_out)))))
     good <- if (lf) up else !up
     insight_banner(if (up) "arrow-up-right" else "arrow-down-right", tone = if (good) "pine" else "gold",
@@ -1430,6 +1435,12 @@ server <- function(input, output, session) {
     thin    <- is.finite(ps$gu_share) & ps$gu_share < GU_COVERAGE_FLOOR
     gu_str  <- ifelse(is.finite(ps$greenup),
                  paste0("day ", ps$greenup, " (", doy_to_month(ps$greenup), ")"), "not yet scored")
+    # where the site has no single green-up day, a plot must not print one either
+    sgm <- site_gu(rv$site)
+    if (isTRUE(sgm$found) && sgm$status %in% c("species_spread", "short_record"))
+      gu_str <- rep("has no single day at this site", nrow(ps))
+    else if (isTRUE(sgm$found) && identical(sgm$status, "upper_bound") && is.finite(sgm$hi))
+      gu_str <- rep(sprintf("is day %d or earlier at this site", round(sgm$hi)), nrow(ps))
     # leaf_label wording per plot: "N d/yr", or "at least {leaf_active_min} d/yr"
     # for a lower bound (the span the visits prove at that plot)
     la_lb_p <- if ("leaf_active_lower_bound" %in% names(ps)) ps$leaf_active_lower_bound %in% TRUE else rep(FALSE, nrow(ps))
@@ -1529,7 +1540,7 @@ server <- function(input, output, session) {
       n_off <- nrow(st) - nrow(d)
       # the notes above the plot, wrapped to the card's width (wrap_notes below)
       # so no line is clipped at the card edge on a phone
-      cap <- c(paste0("markers only, no latitude fit: leaf-active is season length (temperature + water), ",
+      cap <- c(paste0("markers only, no latitude fit: leaf-active is season length (cold and drought both shorten it), ",
                       "so it sorts by biome, not a clean poleward law · ",
                if (n_off > 0) sprintf("%d of %d sites shown", nrow(d), nrow(st)) else sprintf("all %d sites shown, none excluded", nrow(st))),
         if (n_off > 0) sprintf("not shown: %d with no leaf-active median (fewer than three seasons or under five plants)", n_off),
@@ -1630,7 +1641,7 @@ server <- function(input, output, session) {
         if (srer_lb) "at least" else "about", round(srer)) else ""
       return(insight_banner("rulers", tone="pine", HTML(sprintf(paste0(
         "<b>Leaf-active days</b> measure season <b>length</b>: how long a plant carries leaves, summed over each run of leafy visits, in years visited on the site's usual schedule. ",
-        "They vary with temperature <em>and</em> water and differ by biome; this is <b>not</b> Hopkins' bioclimatic law (that governs green-up <em>onset</em>). ",
+        "Season length depends on both cold and drought, so it sorts by biome; this is <b>not</b> Hopkins' bioclimatic law (that governs green-up <em>onset</em>). ",
         "Across %d sites%s leaf-active changes about <b>%.1f days per degree north</b>. That network slope is a biome-sorting echo, not a controlled gradient%s%s. ",
         "Read it as season length, never as abundance or productivity."),
         nrow(la_d), lb_txt, la_slope, ws_txt, srer_txt))))
