@@ -4,6 +4,21 @@ This is the durable cross-session record for the application, its scientific
 contract, generated data, release state, and publication evidence. Read it before
 work and re-read the latest entry immediately before appending or revising it.
 
+## 2026-12-05 MST - [Claude] `live` proves which commit Connect serves, draft PR from `ci/app-revision`
+
+- Scope: branch `ci/app-revision` from `origin/master` `4be65b8`. `global.R` sets
+  `APP_REVISION` to the md5 of `manifest.json`; `ui.R` prints it as
+  `<meta name="neon-app-revision">` in the page head; `ci/app.conf` sets
+  `REVISION_META=neon-app-revision`, so `ci/live-assets.mjs` waits until Connect
+  serves this commit's value. `manifest.json` changed only in the checksums of
+  `global.R` and `ui.R` (`node ci/manifest.mjs fix`). No data, package or pin
+  changed; `refresh-data.yml` is unchanged.
+- Local proof: `BOOT_PORT=7471 bash ci/local.sh` passed (macOS, R 4.5.2). The app
+  on port 7471 served `content="1a3c89674e97e1ddb3e3a33d439e8f4a"`, equal to
+  `md5 -q manifest.json`. Against production (the build before this merge),
+  `LIVE_MAX_ATTEMPTS=1 node ci/live-assets.mjs` failed with "first page has no
+  <meta name="neon-app-revision">", as expected.
+
 ## 2026-12-04 MST - [Claude] CI moved to the suite `check` and `live` workflows, draft PR from `ci/check-live`
 
 - Scope: branch `ci/check-live` from `origin/master` `e88be35`. `ci.yml` and

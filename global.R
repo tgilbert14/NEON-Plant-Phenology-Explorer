@@ -86,6 +86,10 @@ SEARCH_SITES <- if (!is.null(SEARCH_INDEX)) SEARCH_INDEX$sites else NULL
 # distinct species roster for the autocomplete (sorted; only species the network monitors)
 SEARCH_SPECIES <- if (!is.null(SEARCH_TAXA)) sort(unique(SEARCH_TAXA$scientificName)) else character(0)
 APP_VERSION <- "2.0 (Field Notebook)"
+
+# Build identity, shown as <meta name="neon-app-revision"> in ui.R. ci/live.sh (after a merge)
+# and the suite's weekly probe compare it with the md5 of the commit's manifest.json.
+APP_REVISION <- if (file.exists("manifest.json")) unname(tools::md5sum("manifest.json")) else "unknown"
 BUNDLED <- if (!is.null(SITE_INDEX)) SITE_INDEX$site else character(0)
 site_table <- if (length(BUNDLED)) {
   m <- neon_sites[match(BUNDLED, neon_sites$site), ]

@@ -42,12 +42,12 @@ representative interaction.
    risks into `docs/BUILD-TEST-HANDOFF.md` before declaring recovery.
 
 `.github/workflows/live.yml` adds a cold-start-aware first line of defense: it
-waits until every file Connect serves from `www/` matches the checksum in
-`manifest.json`, rejects common Posit host error pages, and requires the
-app-specific static identity marker on the app and the Pages cover. A failure
-opens a production-outage issue. That HTTP check cannot prove a WebSocket-backed
-Shiny session, and a commit that changes nothing under `www/` passes as soon as
-the app answers; step 7 remains mandatory.
+waits until the app's first page carries `<meta name="neon-app-revision">` equal
+to the md5 of the merged commit's `manifest.json` and every file Connect serves
+from `www/` matches the checksum in `manifest.json`, rejects common Posit host
+error pages, and requires the app-specific static identity marker on the app and
+the Pages cover. A failure opens a production-outage issue. That HTTP check
+cannot prove a WebSocket-backed Shiny session; step 7 remains mandatory.
 
 ## Manifest and runtime
 
