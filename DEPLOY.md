@@ -54,6 +54,11 @@ cannot prove a WebSocket-backed Shiny session; step 7 remains mandatory.
 The deployed app starts entirely from committed bundles. `neonUtilities` and
 `arrow` are refresh/build inputs only and must not enter the runtime manifest.
 
+Connect Cloud content variable required: `CARTO_BASEMAP_KEY` (the suite CARTO
+key). Without it every "Light" map falls back to the Esri grey canvas. Set it in
+Connect Cloud, Settings, Variables, then republish. Shinyapps.io is retired for
+this app; `scripts/deploy.R` was removed (no mirror, no secrets behind it).
+
 `scripts/write_manifest.R` is the sole manifest generator. It:
 
 - scans the exact runtime file set;

@@ -1,3 +1,4 @@
+// copied from tgilbert14/NEON-Small-Mammal-Tracker-App@62457f6 (www/pincards.js), the nearest commit to the 2026-06-19 working-tree copy; adapted for Plant Phenology since.
 /* =========================================================================
    pincards.js — tap-to-pin cards + export-with-pins for the Size Lab scatter.
 
@@ -80,7 +81,7 @@
     var pin = document.createElement("div");
     pin.className = "smt-pin";
     pin.__box = box; pin.__key = key; pin.__dx = dx; pin.__dy = dy;
-    pin.innerHTML = "<button class='smt-pin-close' title='Close'>&times;</button>" + html;
+    pin.innerHTML = "<button class='smt-pin-close' type='button' title='Close card' aria-label='Close card'>&times;</button>" + html;
     pin.querySelectorAll("em.smt-pin-hint").forEach(function (em) {
       var br = em.previousElementSibling;
       if (br && br.tagName === "BR") br.remove();
@@ -232,7 +233,7 @@
 
   /* ---- local exports (with a toast + double-fire guard) -------------------
      No CDN is required. We clone the export node, inline computed styles, wrap it
-     in an SVG foreignObject, and rasterize that local blob to a PNG canvas. */
+     in an SVG foreignObject, and rasterize that local data: URL to a PNG canvas. */
   function toastStart(msg) {
     toastDone(msg, false, true);
   }
