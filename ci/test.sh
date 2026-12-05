@@ -11,6 +11,8 @@ node scripts/check_cover.mjs
 # The numbers: bundle identity rules and the helper maths.
 Rscript --vanilla scripts/test_bundle_identity.R
 Rscript --vanilla scripts/test_helpers.R
+# The shared climate method: settings, seasons, the stated driver table.
+Rscript --vanilla scripts/test_climate.R
 
 # The committed bundles and indexes must be what the committed bundles
 # produce. Normalize the bundles and rebuild the indexes in a scratch copy of
