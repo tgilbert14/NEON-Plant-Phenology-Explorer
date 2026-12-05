@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # After a push to the watched branch, wait until Connect serves this commit.
-# The app prints no build identity of its own, so ci/live-assets.mjs polls
-# until every file Connect serves from www/ matches the checksum in
-# manifest.json. Then scripts/post_deploy_smoke.sh checks the app's ready
-# marker and the GitHub Pages landing, as post-deploy.yml did.
+# The first page carries <meta name="neon-app-revision"> with the md5 of
+# manifest.json (REVISION_META in ci/app.conf). ci/live-assets.mjs waits until
+# that value is this commit's, then compares every www/ file Connect serves
+# with the checksum in manifest.json and checks the page title. Then
+# scripts/post_deploy_smoke.sh checks the app's ready marker and the GitHub
+# Pages landing, as post-deploy.yml did.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 sleep "${LIVE_FIRST_WAIT:-45}"
 # About 16 minutes of polling, so both steps fit in the step's 50 minutes.
