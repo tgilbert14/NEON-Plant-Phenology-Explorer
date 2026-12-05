@@ -69,7 +69,7 @@ jobs:
             url::https://packagemanager.posit.co/cran/2026-07-15/src/contrib/sp_2.2-1.tar.gz
           pak-version: stable
           dependencies: '"hard"'
-          cache-version: plant-phenology-geo-closure-v2
+          cache-version: plant-phenology-geo-closure-v3
           install-pandoc: 'false'
           install-quarto: 'false'
 

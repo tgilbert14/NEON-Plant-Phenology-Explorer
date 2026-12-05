@@ -115,6 +115,9 @@ jobs:
 
       # neonUtilities::loadByProduct is isolated to the proven fetch runtime. The
       # deployed app and validator remain R 4.5.2 and never install neonUtilities.
+      # No `cran:` snapshot here yet: the 2024-12-31 lane holds neonUtilities 2.4.3,
+      # older than the token-aware 4.x (suite floor 4.0.1), so this job still gets
+      # it from live CRAN. Moving it to a dated lane is an open decision.
       - uses: r-lib/actions/setup-r@d3c5be51b12e724e68f33216ca3c148b66d5f0b6 # v2
         with:
           r-version: '4.1.1'
@@ -174,7 +177,6 @@ jobs:
 
       # The dated snapshot is also the CRAN mirror, so an unpinned package cannot
       # resolve to a newer live-CRAN source build that the manifest lane lacks.
-      # The fetch job above is unchanged: neonUtilities never enters the manifest.
       - uses: r-lib/actions/setup-r@d3c5be51b12e724e68f33216ca3c148b66d5f0b6 # v2
         with:
           r-version: '4.5.2'
@@ -198,7 +200,7 @@ jobs:
             url::https://packagemanager.posit.co/cran/2026-07-15/src/contrib/sp_2.2-1.tar.gz
           pak-version: stable
           dependencies: '"hard"'
-          cache-version: plant-phenology-refresh-geo-closure-v2
+          cache-version: plant-phenology-refresh-geo-closure-v3
           install-pandoc: 'false'
           install-quarto: 'false'
 
