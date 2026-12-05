@@ -776,8 +776,9 @@ vb <- greenup_bounds_species(vote_k, vote_taxa)
 check(vb$n_species == 1L && identical(vb$voters, "Species three years") && vb$status == "point" && vb$value == 100 &&
         vb$n_plants == 3L && vb$n_species_short == 0L,
       "a species votes with three plants over two or more years, not with five plants in one year")
-# Species spread: exactly half the voters within 30 days keeps the day; a voter
-# exactly 30 days from the site's day counts as near.
+# Species spread: exactly half the voters within 30 days is spread (two clusters put
+# the median in the gap between them); a voter exactly 30 days from the site's day
+# counts as near.
 spread_k <- function(mids) bind_rows(lapply(seq_along(mids), function(i) tibble(
   individualID = paste0("S", i, "P", 1:3), year = rep(2018:2019, length.out = 3), greenup = mids[i],
   greenup_lo = mids[i] - 3, greenup_hi = mids[i] + 3, left_censored = FALSE)))
@@ -786,7 +787,7 @@ spread_taxa <- function(n) tibble(individualID = paste0("S", rep(seq_len(n), eac
 sp_half <- greenup_bounds_species(spread_k(c(100, 110, 160, 170)), spread_taxa(4))
 sp_30 <- greenup_bounds_species(spread_k(c(100, 130, 200)), spread_taxa(3))
 sp_31 <- greenup_bounds_species(spread_k(c(99, 130, 200)), spread_taxa(3))
-check(sp_half$status == "point" && sp_half$value == 135 && sp_half$near == 2L &&
+check(sp_half$status == "species_spread" && is.na(sp_half$value) && sp_half$value_raw == 135 && sp_half$near == 2L &&
         sp_30$status == "point" && sp_30$near == 2L &&
         sp_31$status == "species_spread" && sp_31$near == 1L && is.na(sp_31$value) && is.na(sp_31$lo) &&
         is.na(sp_31$hi) && sp_31$value_raw == 130 && sp_31$sp_min == 99 && sp_31$sp_max == 200 &&
@@ -796,7 +797,7 @@ check(sp_half$status == "point" && sp_half$value == 135 && sp_half$near == 2L &&
         identical(greenup_label(NA, NA, NA, "species_spread", q1 = 22, q3 = 90, n_species = 12L, sp_min = 5, sp_max = 300),
                   "no single day; half the species between day 22 and day 90") &&
         is.na(greenup_label(NA, NA, NA, "species_spread")),
-      "species spread: half the voters near keeps the day, 30 days counts as near, and the label names the spread")
+      "species spread: exactly half the voters near is spread, 30 days counts as near, and the label names the spread")
 moab <- site_row("MOAB"); moab_b <- site_obs("MOAB")
 moab_ko <- key_onsets(moab_b$obs)
 moab_sp <- greenup_species_table(moab_ko[moab_ko$greenup_supported %in% TRUE, , drop = FALSE], plant_taxa(moab_b$obs))
@@ -818,6 +819,10 @@ check(srer$greenup_status == "species_spread" && srer$greenup_n_species == 12L &
                                 n_species = srer$greenup_n_species),
                   "no single day; half the species between day 22 and day 90"),
       "SRER is species_spread: 5 of 12 voters near, half the species between day 22 and day 90")
+# a tie is spread: SRER's later roster has exactly 5 of 10 species within 30 days of
+# day 42, a day no species starts near (none between day 26 and day 59)
+check(identical(srer$greenup_later_roster, "no single day; half the species between day 20 and day 81"),
+      "SRER later roster reads no single day on its 5 of 10 tie")
 
 # Section 3b. The green-up phase went unrecorded before its first 'yes'. A hole of
 # exactly 31 days is not flagged, 32 days is; a hole after the first 'yes' is not.
@@ -921,11 +926,11 @@ check(identical(greenup_tile("point", 116, 114, 118), list(value = "116", label 
         is.na(greenup_tile("range", 82, 66, 86)$number) &&
         identical(vl(greenup_tile("upper_bound", NA, NA, 74)), list(value = "74 or earlier", label = "median green-up (day-of-year, upper bound)")) &&
         identical(vl(greenup_tile("species_spread", n_species = 12L, q1 = 22, q3 = 90, sp_min = 6, sp_max = 216)),
-                  list(value = "Day 22 to 90", label = "half the species")) &&
+                  list(value = "Day 22 to 90", label = "green-up, half the species")) &&
         identical(vl(greenup_tile("species_spread", n_species = 8L, q1 = 40, q3 = 60, sp_min = 10, sp_max = 200)),
-                  list(value = "Day 40 to 60", label = "half the species")) &&
+                  list(value = "Day 40 to 60", label = "green-up, half the species")) &&
         identical(vl(greenup_tile("species_spread", n_species = 7L, q1 = 40, q3 = 60, sp_min = 10, sp_max = 200)),
-                  list(value = "Day 10 to 200", label = "the 7 species")) &&
+                  list(value = "Day 10 to 200", label = "green-up, the 7 species")) &&
         identical(greenup_tile("short_record")$value, "n/a") && identical(greenup_tile("species_spread")$value, "n/a") &&
         identical(greenup_tile("point", NA)$value, "n/a"),
       "green-up tile: a day, a range, an upper bound, or where the species lie (all of them under 8 voters)")
@@ -1005,11 +1010,11 @@ check(identical(trend_sentence(ornl, "green-up"),
         identical(trend_sentence(v_one, "green-up"), "Only 1 year here can be compared within species; about 6 are needed."),
       "trend banner: past tense, an interval bound that rounds to zero keeps its side (ORNL), and 0 or 1 year reads as a sentence")
 onaq_row <- site_row("ONAQ"); laja_row <- site_row("LAJA"); blan_row <- site_row("BLAN")
-check(identical(vl(tile(srer)), list(value = "Day 22 to 90", label = "half the species")) &&
+check(identical(vl(tile(srer)), list(value = "Day 22 to 90", label = "green-up, half the species")) &&
         identical(note(srer), "No single green-up day: the 12 species start from day 6 to day 216. 1 of them has only two seasons.") &&
         is.na(gloo(srer)) && identical(llab(srer), "358 days") &&
         identical(lloo(srer), "Leaving out any one year moves the leaf-active median by up to 52 days.") &&
-        identical(vl(tile(laja_row)), list(value = "Day 149 to 196", label = "half the species")) &&
+        identical(vl(tile(laja_row)), list(value = "Day 149 to 196", label = "green-up, half the species")) &&
         identical(note(laja_row), "No single green-up day: the 9 species start from day 100 to day 234.") &&
         identical(llab(laja_row), "at least 322 days"),
       "SRER and LAJA show where their species lie and no single day; LAJA's leaf label prints the 322 days the visits prove")

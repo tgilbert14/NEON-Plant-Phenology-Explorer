@@ -38,7 +38,7 @@ does not estimate climate effects.
    already greening at the first visit, and "n/a" at the four sites with fewer
    than three monitored seasons. Where the species do not share a season (SRER,
    JORN and LAJA) there is no single day: the band shows where half the
-   species lie (SRER reads "Day 22 to 90"). Where fewer than half the
+   species lie (SRER reads "Day 22 to 90"). Where half or fewer the
    plants have a green-up (LAJA and SJER), the band leads with days carrying
    leaves and an amber badge gives the share. The line under the band says how
    many species and plants are behind the day and links to **How this site was
@@ -64,7 +64,7 @@ does not estimate climate effects.
    ![The Phenology Clock for SRER with the trend panel](assets/walkthrough-03-phenology-clock.jpg)
 
 4. **Find one plant.** Open **Onset Lab**: every tagged plant is a dot, placed by
-   its green-up day and the days it carries leaves. Where fewer than half the
+   its green-up day and the days it carries leaves. Where half or fewer the
    plants have a green-up, as at LAJA, it places them by days carrying leaves and
    years watched instead. Tap a dot to pin its card; **Download (with pinned cards)** saves the
    board as a PNG.

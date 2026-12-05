@@ -1630,7 +1630,7 @@ server <- function(input, output, session) {
         if (srer_lb) "at least" else "about", round(srer)) else ""
       return(insight_banner("rulers", tone="pine", HTML(sprintf(paste0(
         "<b>Leaf-active days</b> measure season <b>length</b>: how long a plant carries leaves, summed over each run of leafy visits, in years visited on the site's usual schedule. ",
-        "They are driven by temperature <em>and</em> water and sorted by biome; this is <b>not</b> Hopkins' bioclimatic law (that governs green-up <em>onset</em>). ",
+        "They vary with temperature <em>and</em> water and differ by biome; this is <b>not</b> Hopkins' bioclimatic law (that governs green-up <em>onset</em>). ",
         "Across %d sites%s leaf-active changes about <b>%.1f days per degree north</b>. That network slope is a biome-sorting echo, not a controlled gradient%s%s. ",
         "Read it as season length, never as abundance or productivity."),
         nrow(la_d), lb_txt, la_slope, ws_txt, srer_txt))))

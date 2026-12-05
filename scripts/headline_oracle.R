@@ -384,7 +384,7 @@ oracle_greenup_summary <- function(rows, sup, taxa) {
   s <- oracle_site_stage(sp)
   near <- sum(abs(sp$mid - s$v) <= 30)
   q <- round(stats::quantile(sp$mid, c(0.25, 0.75), type = 7, names = FALSE))
-  status <- if (2 * near < nrow(sp)) "species_spread" else if (s$lo == -Inf) "upper_bound" else
+  status <- if (2 * near <= nrow(sp)) "species_spread" else if (s$lo == -Inf) "upper_bound" else
     if (s$hi - s$lo < 14) "point" else "range"
   out$greenup_status <- status
   if (status %in% c("point", "range")) {

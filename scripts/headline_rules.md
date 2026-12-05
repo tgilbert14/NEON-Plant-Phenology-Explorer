@@ -171,7 +171,8 @@ every plant in obs (listed in inds or not).
   sp_min, sp_max = the smallest and largest mid.
 - Status: "short_record" when every year is short_record (this overrides "none");
   otherwise "none" when no species votes; otherwise "species_spread" when
-  2 * near < the number of voting species; otherwise "upper_bound" when lo is -Inf,
+  2 * near <= the number of voting species (a tie counts as spread: with an even count
+  split into two clusters the median lands in the gap between them); otherwise "upper_bound" when lo is -Inf,
   "point" when hi - lo < 14, else "range".
 - Published: median_greenup = v for point and range, NA otherwise; greenup_lo = lo for
   point and range, NA otherwise; greenup_hi = hi for point, range and upper_bound, NA
@@ -232,9 +233,10 @@ Amended 2026-12-05 (iris, on the species-equal rule).
   describes spring (HARV: 19 of 19 species within 30 days of the site's day; TOOL 20 of
   20). Where water sets it the roster mixes winter grasses, spring shrubs and monsoon
   species, and the median can fall where few species start (SRER: 5 of 12 within 30 days
-  of day 68). No single day is shown where fewer than half the voting species start within
+  of day 68). No single day is shown where no more than half the voting species start within
   30 days of it: JORN, LAJA and SRER on RELEASE-2026. The same three sites result for any
-  window from 24 to 31 days; the next lowest share is MOAB's 0.56. A count is used, not
+  window from 24 to 31 days; the next lowest share is OSBS's 0.65 (MOAB 0.75). The upper
+  edge is thin: JORN returns to a day at 33 days, SRER at 35, LAJA at 40. A count is used, not
   the range, because one species sets the range (SERC runs day 56 to 282 with a middle
   half of 82 to 99).
 - Rank. Section 6 takes the name as NEON records it, so the dwarf birch species group

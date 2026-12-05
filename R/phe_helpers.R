@@ -724,7 +724,7 @@ greenup_bound_status <- function(lo, hi)
 # the point / range / upper-bound states keep their rules.
 # Amended 2026-12-05 (iris): a species votes only when its rows span at least
 # SPECIES_MIN_YEARS calendar years (one season cannot be told from that year's
-# weather), and no single day is shown ("species_spread") where fewer than half
+# weather), and no single day is shown ("species_spread") where half or fewer
 # the voting species have their day within SPECIES_NEAR_DAYS of the site's day
 # (water-limited rosters mix winter grasses, spring shrubs and monsoon species).
 # ---------------------------------------------------------------------------
@@ -778,7 +778,7 @@ greenup_bounds_species <- function(k, taxa, min_plants = SPECIES_MIN_PLANTS, min
   m <- greenup_site_medians(sp)
   near <- sum(abs(sp$mid - m$v) <= SPECIES_NEAR_DAYS)
   q <- round(stats::quantile(sp$mid, c(0.25, 0.75), type = 7, names = FALSE))
-  status <- if (2L * near < nrow(sp)) "species_spread" else greenup_bound_status(m$lo, m$hi)
+  status <- if (2L * near <= nrow(sp)) "species_spread" else greenup_bound_status(m$lo, m$hi)
   shown <- status %in% c("point", "range")
   list(value = if (shown) m$v else NA_real_, lo = if (shown) m$lo else NA_real_,
        hi = if (shown || status == "upper_bound") m$hi else NA_real_, status = status,
@@ -986,7 +986,7 @@ greenup_tile <- function(status, value = NA_real_, lo = NA_real_, hi = NA_real_,
     return(list(value = sprintf("%d or earlier", d(hi)), label = "median green-up (day-of-year, upper bound)", number = NA_integer_))
   if (identical(status, "species_spread")) {
     s <- greenup_spread_span(n_species, q1, q3, sp_min, sp_max)
-    if (!is.null(s)) return(list(value = sprintf("Day %d to %d", s$lo, s$hi), label = s$who, number = NA_integer_))
+    if (!is.null(s)) return(list(value = sprintf("Day %d to %d", s$lo, s$hi), label = paste("green-up,", s$who), number = NA_integer_))
   }
   list(value = "n/a", label = "median green-up", number = NA_integer_)
 }
@@ -1750,7 +1750,7 @@ site_phe_summary <- function(obs, inds, meta, ind_s = NULL) {
   # (greenup_bounds_species): value is the median over species of each species'
   # median per-plant green-up, hi and lo the same two medians of the first 'yes'
   # and last 'no', and value lies between them. A species votes with 3 or more
-  # plants over 2 or more calendar years; "species_spread" when fewer than half
+  # plants over 2 or more calendar years; "species_spread" when half or fewer
   # the voters lie within SPECIES_NEAR_DAYS of the site's day. Phase-gap plant-
   # years (section 3b) are left out. A site with too few seasons is short_record.
   taxa <- plant_taxa(obs)
