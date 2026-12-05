@@ -351,7 +351,8 @@ server <- function(input, output, session) {
       gpct <- round(greenup_coverage(rv$ind_summary) * 100)
       anns <- c(anns, list(list(
         text = sprintf("green-up scored for %d%% of plants here; the bold leaf-presence ring is the desert-safe read", gpct),
-        x = 0, y = 1.07, xref = "paper", yref = "paper", showarrow = FALSE, xanchor = "left",
+        # sits clear of the "Jan" label at the top of the dial
+        x = 0, y = 1.12, xref = "paper", yref = "paper", showarrow = FALSE, xanchor = "left",
         font = list(color = "#b5481f", size = 10.5))))
     }
     p %>% plotly::layout(
@@ -390,7 +391,8 @@ server <- function(input, output, session) {
         hovertemplate=paste0("<b>",s,"</b><br>%{x}: ", vlab, "<extra></extra>")) }
     note <- if (n_all > 8) list(list(text=sprintf("showing the 8 most-monitored of %d species (the banner above pools all %d)", n_all, n_all),
       x=0, y=1.06, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", font=list(size=10.5, color="#8a988f"))) else list()
-    p %>% plotly_theme() %>% plotly::layout(xaxis=list(title="Year", dtick=1), yaxis=list(title=yttl),
+    # no "Year" axis title: the ticks are years, and the title collided with the legend
+    p %>% plotly_theme() %>% plotly::layout(xaxis=list(title="", dtick=1), yaxis=list(title=yttl),
       legend=list(font=list(size=9)), annotations=note)
   })
   output$trendInsight <- renderUI({
@@ -845,8 +847,9 @@ server <- function(input, output, session) {
         text=paste0(d$site, " · ", d$name), customdata=~n_species,
         marker=list(size=11, color=pal(d$la), line=list(color=rim, width=0.8)),
         hovertemplate="<b>%{text}</b><br>lat %{x:.1f}°N · ~%{y} leaf-active days/yr (%{customdata} species)<extra></extra>")
-      ann <- list(list(text="markers only, no latitude fit: leaf-active is growing-season length (temperature + water), so it sorts by biome, not a clean poleward law · all 46 sites shown, none excluded",
-        x=0, y=1.06, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", align="left", font=list(size=10.5, color=muted)))
+      # two lines, anchored above the plot, so the caveat is not clipped at the card edge
+      ann <- list(list(text="markers only, no latitude fit: leaf-active is growing-season length (temperature + water),<br>so it sorts by biome, not a clean poleward law · all 46 sites shown, none excluded",
+        x=0, y=1.0, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", yanchor="bottom", align="left", font=list(size=10.5, color=muted)))
       return(p %>% plotly_theme(legend=FALSE) %>% plotly::layout(showlegend=FALSE, annotations=ann,
         xaxis=list(title="Site latitude (°N)"), yaxis=list(title="Median leaf-active days per year")))
     }
