@@ -4,6 +4,25 @@ This is the durable cross-session record for the application, its scientific
 contract, generated data, release state, and publication evidence. Read it before
 work and re-read the latest entry immediately before appending or revising it.
 
+## 2026-12-04 MST - [Claude] CI moved to the suite `check` and `live` workflows, draft PR from `ci/check-live`
+
+- Scope: branch `ci/check-live` from `origin/master` `e88be35`. `ci.yml` and
+  `post-deploy.yml` are replaced by the suite's `check.yml` and `live.yml` and
+  the `ci/` scripts (`ci/README.md`). `refresh-data.yml`, `manifest.json`, data
+  and every published file are unchanged.
+- Why: `master` was red only because `ci.yml` required `manifest.json` to equal a
+  CI rebuild byte for byte (run 47465719361: the installer wrote different notes
+  for bslib). Every failed `ci.yml` run since August failed that comparison or a
+  manifest-writer error, not a defect in the app.
+- What `check` runs here: actionlint and script parsing, R parse, the
+  message-handler and cover contracts, `test_bundle_identity.R`,
+  `test_helpers.R`, the committed bundles and indexes compared byte for byte with
+  `normalize_empty_trends.R` plus `rebuild_indexes.R` run in a scratch copy,
+  `verify_bundle.R`, the app started on a local port, and `manifest.json` checked
+  as file checksums plus package name, version and source.
+- Local proof: `BOOT_PORT=7471 bash ci/local.sh` passed on macOS, R 4.5.2 (the
+  rebuilt data bytes also matched on macOS).
+
 ## 2026-12-04 17:35:32 MST - [Claude] December polish pass, draft PR from `polish/2026-12-cleanup`
 
 - Scope: a separate worktree on branch `polish/2026-12-cleanup`, cut from

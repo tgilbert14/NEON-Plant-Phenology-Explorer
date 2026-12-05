@@ -39,9 +39,10 @@ bytes.
 
 1. Runtime must boot entirely from committed bundles. Do not add a startup network
    dependency or use an opaque HTTP response as an app-health claim.
-2. Never edit `manifest.json` by hand. Generate it in the pinned validator,
-   validate every tracked file/checksum and dependency-provenance rule, and promote
-   only the exact validator artifact.
+2. Never edit `manifest.json` by hand. After changing, adding or removing a file
+   the app publishes, run `node ci/manifest.mjs fix` and commit `manifest.json`
+   with the change. A dependency change takes the manifest the `check` workflow
+   generated (the failed step prints the commands); see `ci/README.md`.
 3. A data refresh must stage a complete candidate, verify all 46 expected sites and
    every derived index, and publish through a review branch. Never push refreshed
    artifacts directly to `master`; never delete a valid committed bundle before a
@@ -51,10 +52,11 @@ bytes.
    make an environment pass.
 5. Every Shiny custom-message handler must accept exactly one payload argument,
    including handlers that ignore it.
-6. A release requires green tests on the exact PR head, green tests on the merge,
-   exact manifest equality, a matching Connect-deployed commit, an app-specific
-   semantic-ready marker, and desktop/mobile Pages verification. HTTP 200 alone is
-   not health.
+6. A release requires a green `check` on the exact PR head and on the merge, a
+   manifest whose file checksums and package records match, a green `live` run
+   (Connect serves the merged files and the app-specific semantic-ready marker),
+   and desktop/mobile Pages verification. HTTP 200 alone is not health. Run
+   `bash ci/local.sh` before you push; it runs the same steps as `check`.
 7. Cover/social imagery must be locally served, responsive, accessible, documented
    in `docs/IMAGE-PROVENANCE.md`, and verified at desktop and 390 px. The cover must
    distinguish what the app can and cannot answer and place it accurately in the

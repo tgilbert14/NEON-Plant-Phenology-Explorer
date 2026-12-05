@@ -162,19 +162,14 @@ Rscript -e 'shiny::runApp(".", port = 7413, launch.browser = FALSE)'
 Then open <http://127.0.0.1:7413/>. No NEON token is needed to run the app; the
 token is only for rebuilding the bundles (see [`.env.example`](.env.example)).
 
-The repository's own checks, all runnable from the repository root:
+Before you push, run the same checks CI runs:
 
 ```sh
-Rscript scripts/test_helpers.R          # scientific helper fixtures
-Rscript scripts/test_bundle_identity.R  # bundle identity contract
-Rscript scripts/verify_bundle.R         # 46-site bundle, index and manifest gates
-node scripts/check_cover.mjs            # Pages cover and in-app poster contract
-node scripts/check_custom_message_handlers.mjs
+bash ci/local.sh
 ```
 
-`verify_bundle.R` also compares every file against `manifest.json`, so it fails
-locally on any file you have edited until the pinned CI job regenerates the
-manifest.
+If you changed a file the app publishes, `node ci/manifest.mjs fix` updates its checksum in
+`manifest.json`. [`ci/README.md`](ci/README.md) explains each step.
 
 ### Rebuild the data
 
@@ -196,10 +191,12 @@ manifest.
   to `master`. A person opens the pull request from the link in the run summary,
   reviews it and merges it.
 - **Deploy:** Posit Connect Cloud is git-backed and watches `master`, so a reviewed
-  merge is the deploy. `ci.yml` runs every gate on each pull request, including a
-  manifest regenerated in the pinned validator; `manifest.json` is never edited by
-  hand, keeps `terra` at 1.8-50 and leaves `neonUtilities` out. `post-deploy.yml`
-  checks that the live app and cover answer after a merge.
+  merge is the deploy. Every pull request has to pass one workflow, `check`
+  ([`ci/README.md`](ci/README.md)), which also compares the package records in
+  `manifest.json` with what it installs from the dated snapshot; the manifest keeps
+  `terra` at 1.8-50 and leaves `neonUtilities` out. After a merge, the `live`
+  workflow waits until the Connect app serves the merged files and checks the
+  cover; a failure opens a production-outage issue.
 
 [DEPLOY.md](DEPLOY.md) is the full runbook and
 [docs/BUILD-TEST-HANDOFF.md](docs/BUILD-TEST-HANDOFF.md) the build and test record.
@@ -218,9 +215,10 @@ data/sites/           one bundle per site (the app's database)
 data/*.rds            site index, national onsets and search index
 data-sample/demo.rds  the demo bundle
 scripts/              fetch, bundle, index, manifest, test and verify scripts
+ci/                   what the check and live workflows run (see ci/README.md)
 docs/                 Pages cover (index.html), handoff, data notes, image provenance
 assets/               README screenshots (not deployed)
-manifest.json         Connect Cloud dependency manifest (generated in CI)
+manifest.json         Connect Cloud manifest (scripts/write_manifest.R; checked in CI)
 DEPLOY.md             deploy and release runbook
 ```
 
