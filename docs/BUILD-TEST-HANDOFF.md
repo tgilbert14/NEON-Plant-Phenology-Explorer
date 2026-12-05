@@ -64,6 +64,15 @@ work and re-read the latest entry immediately before appending or revising it.
 - Review branch `automation/plant-phenology-data-refresh` (`e5c7546`, 1 ahead of
   `master`): the same row multisets in a different order and byte-identical
   indexes, so no new data. Verdict: close it; do not merge.
+- CI drift: the first run on this PR (`47455778565`) failed in the manifest
+  writer, "Can't re-install packages installed from source: shiny". The validator
+  listed live CRAN next to the 2026-07-15 snapshot, so the unpinned `shiny` and
+  `rsconnect` resolved to CRAN's newer source builds, 1.15.0 and 1.12.0 (the
+  snapshot has 1.14.0 and 1.10.1). CI on `master` and the refresh
+  `build_candidate` job use the same setup and should fail the same way until
+  this merges (not run). `setup-r` now takes the snapshot as its CRAN mirror in
+  both places; pak 0.11.1 on this Mac then resolves shiny 1.14.0 and rsconnect
+  1.10.1. The manifest keeps shiny 1.14.0.
 - Next action: let `ci.yml` regenerate `manifest.json` in the pinned validator,
   promote that validated artifact without hand edits, push once, and require a
   green run on the amended head before review.
