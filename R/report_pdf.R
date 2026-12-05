@@ -398,28 +398,58 @@ phe_report_pdf <- function(file, site, label, inds, obs, ind_summary, site_row,
   la_status <- rp_str(g("leaf_active_status")); if (is.na(la_status)) la_status <- if (is.na(la)) "none" else "point"
   lc_share <- rp_num(g("greenup_lc_share")); fb_share <- rp_num(g("greenup_fallback_share"))
   autumn_forms <- rp_str(g("greenup_autumn_forms")); carry_forms <- rp_str(g("greenup_carry_forms"))
+  # the votes behind the day, where the species' own days lie, and the
+  # leave-one-out bounds (scripts/headline_rules.md sections 6 and 8c)
+  n_vote <- rp_num(g("greenup_n_species")); n_vote_pl <- rp_num(g("greenup_n_plants")); n_vote_short <- rp_num(g("greenup_n_species_short"))
+  sq1 <- rp_num(g("greenup_species_q1")); sq3 <- rp_num(g("greenup_species_q3"))
+  smin <- rp_num(g("greenup_species_min")); smax <- rp_num(g("greenup_species_max")); raw <- rp_num(g("greenup_species_raw"))
+  span <- tryCatch(greenup_spread_span(n_vote, sq1, sq3, smin, smax), error = function(e) NULL)
   if (status %in% c("point", "range", "upper_bound") && is.na(hi)) status <- "none"
   if (status == "point" && is.na(med)) status <- "none"
   if (status == "range" && is.na(lo)) status <- "upper_bound"
+  if (status == "species_spread" && is.null(span)) status <- "none"
 
-  gu_lab <- tryCatch(greenup_label(med, lo, hi, status, n_watch), error = function(e) NA_character_)
-  gu_value <- switch(status, point = , range = , upper_bound = gu_lab, short_record = "Unavailable", "None")
+  gu_lab <- tryCatch(greenup_label(med, lo, hi, status, n_watch, q1 = sq1, q3 = sq3, n_species = n_vote,
+                                   sp_min = smin, sp_max = smax), error = function(e) NA_character_)
+  who <- tryCatch(greenup_voters_txt(n_vote, n_vote_pl, n_vote_short), error = function(e) "")
+  spread <- tryCatch(greenup_spread_txt(n_vote, sq1, sq3, smin, smax), error = function(e) "")
+  gu_loo <- tryCatch(greenup_loo_sentence(status, raw, hi, rp_num(g("greenup_loyo_lo")), rp_num(g("greenup_loyo_hi")),
+                                          rp_num(g("greenup_loso_lo")), rp_num(g("greenup_loso_hi"))),
+                     error = function(e) NA_character_)
+  after <- function(x) if (!is.na(x) && nzchar(x)) paste0(" ", x) else ""
+  # a species_spread site has no median: the tile gives where its species lie
+  gu_value <- switch(status, point = , range = , upper_bound = gu_lab,
+                     species_spread = sprintf("Day %d to %d", span$lo, span$hi),
+                     short_record = "Unavailable", "None")
+  gu_tile_label <- if (status == "species_spread") sprintf("Green-up (%s)", span$who) else "Green-up (median onset)"
   gu_month <- switch(status,
     point = rp_month(med), range = sprintf("%s to %s", rp_month(lo), rp_month(hi)),
-    upper_bound = sprintf("%s or earlier", rp_month(hi)), NA_character_)
+    upper_bound = sprintf("%s or earlier", rp_month(hi)),
+    species_spread = sprintf("%s to %s", rp_month(span$lo), rp_month(span$hi)), NA_character_)
   gu_note <- switch(status,
     point = sprintf("median over species, each counted once (%s); %s of supported onsets left-censored", gu_month, rp_pct(lc_share)),
     range = sprintf("median day %s lies in %s; %s of supported onsets left-censored", rp_int(med), gu_month, rp_pct(lc_share)),
     upper_bound = sprintf("latest possible median (%s); %s of supported onsets left-censored", gu_month, rp_pct(lc_share)),
+    species_spread = if (identical(span$who, "half the species"))
+      sprintf("%s; the %s species start from day %s to day %s", gu_month, rp_int(n_vote), rp_int(smin), rp_int(smax))
+      else sprintf("%s; no single green-up day", gu_month),
     short_record = "too few seasons monitored to check the visit schedule",
     "no supported green-up onset at this site")
+  over <- if (nzchar(who)) sprintf(", over %s", who) else ""
   gu_explain <- switch(status,
-    point = sprintf("Green-up %s: the last 'no' and first 'yes' bounds are less than 14 days apart, so one day is shown.", gu_lab),
-    range = sprintf(paste("Green-up %s (median day %s). Each plant's green-up is known only to lie between its last 'no'",
-                          "and first 'yes' visit; onsets underway at the first visit could be earlier. This is not a confidence interval."),
-                    gu_lab, rp_int(med)),
-    upper_bound = sprintf(paste("Green-up %s: most plants were already greening at their first visit, so only",
-                                "the latest possible median is known and no single day is given."), gu_lab),
+    point = paste0(sprintf("Green-up %s%s: the last 'no' and first 'yes' bounds are less than 14 days apart, so one day is shown.",
+                           gu_lab, if (nzchar(who)) sprintf(", the median over %s", who) else ""),
+                   after(spread), after(gu_loo)),
+    range = paste0(sprintf(paste("Green-up %s (median day %s)%s. Each plant's green-up is known only to lie between its last 'no'",
+                                 "and first 'yes' visit; onsets underway at the first visit could be earlier. This is not a confidence interval."),
+                           gu_lab, rp_int(med), over), after(gu_loo)),
+    upper_bound = paste0(sprintf(paste("Green-up %s%s: most plants were already greening at their first visit, so only",
+                                       "the latest possible median is known and no single day is given."), gu_lab, over), after(gu_loo)),
+    species_spread = paste0(
+      sprintf("Green-up: no single day%s.", over),
+      sprintf(" The species start from day %s to day %s", rp_int(smin), rp_int(smax)),
+      if (identical(span$who, "half the species")) sprintf(", half of them between day %d and day %d", span$lo, span$hi) else "",
+      sprintf("; fewer than half start within %d days of their median, so one day would not describe a season here.", as.integer(SPECIES_NEAR_DAYS))),
     short_record = paste0("Green-up ", if (is.na(gu_lab)) "unavailable: too few seasons monitored" else gu_lab, ".",
                           if (is.na(la)) " Leaf-active days are withheld for the same reason." else ""),
     paste("Green-up unavailable: no plant here has a supported green-up onset (for example evergreens,",
@@ -440,6 +470,9 @@ phe_report_pdf <- function(file, site, label, inds, obs, ind_summary, site_row,
                   "%s days, so %s is the shortest the leaf period could be, not its full length."),
             la_lab, rp_pct(la_edge), rp_int(la_hi), rp_int(if (is.na(la_min)) la else la_min))
   else sprintf("Leaf-active %s: the spans the visits allow add less than 14 days, so the median is read as the leaf period.", la_lab)
+  # how far the leaf-active median moves with one year left out (section 8c)
+  la_loo <- tryCatch(leaf_loo_sentence(la, rp_num(g("leaf_loyo_lo")), rp_num(g("leaf_loyo_hi"))), error = function(e) NA_character_)
+  if (!is.na(la_explain)) la_explain <- paste0(la_explain, after(la_loo))
   lead_leaf <- is.finite(cov) && cov < 0.5
 
   # ---- derived series ---------------------------------------------------------
@@ -497,8 +530,8 @@ phe_report_pdf <- function(file, site, label, inds, obs, ind_summary, site_row,
                            rp_int(n_plots), rp_plural(n_plots, "plot"), watch_txt),
                y, fontsize = 10, gap = 0.14)
 
-  t_gu <- list(value = gu_value, label = "Green-up (median onset)", note = gu_note,
-               muted = !(status %in% c("point", "range", "upper_bound")))
+  t_gu <- list(value = gu_value, label = gu_tile_label, note = gu_note,
+               muted = !(status %in% c("point", "range", "upper_bound", "species_spread")))
   t_cov <- list(value = rp_pct(cov), label = "Green-up coverage", note = cov_note, muted = is.na(cov))
   t_la <- list(value = if (is.na(la)) "Unavailable" else la_lab,
                label = "Leaf-active (median)", note = la_note, muted = is.na(la), lead = lead_leaf)
@@ -628,7 +661,7 @@ phe_report_pdf <- function(file, site, label, inds, obs, ind_summary, site_row,
   }
   y <- rp_h(st, "This report CAN", y)
   can <- c("Describe when tagged plants at this site were recorded in each phenophase across a typical year.",
-           "Give a site green-up onset as one day, a censoring range, or an upper bound, with its coverage and censored share.",
+           "Give a site green-up onset as one day, a censoring range, or an upper bound, with its coverage and censored share; or, where the species do not share a season, where the species' own days lie.",
            "Give leaf-active days per plant-year where green-up is sparse, as at warm-desert sites, as N days or, where spans run into the year's first or last visit, at least N days.",
            "Show site-year medians across species for supported years.")
   for (s in can) y <- rp_para(st, paste0("-  ", s), y, fontsize = 9, gap = 0.03, indent = 0.1)
@@ -638,8 +671,9 @@ phe_report_pdf <- function(file, site, label, inds, obs, ind_summary, site_row,
     "Treat a Young-leaves green-up as the same day-for-day event as bud-break; it is the first new-leaf flush of drought-deciduous shrubs.",
     "Read a green-up range as a confidence interval; it bounds visit spacing and censoring, not sampling error.",
     "Give a green-up where most plants were already greening at their first visit (an upper bound only), or from fewer than three seasons.",
-    "Read \"at least N days\" of leaf-active as the full leaf period; those spans run into the year's first or last visit.",
-    "Give a trend direction that flips depending on how the censoring-heavy points are treated, or that is not confirmed within species; those trends claim no direction.",
+    sprintf("Give one green-up day where fewer than half the species start within %d days of the median; the report gives where the species lie.", as.integer(SPECIES_NEAR_DAYS)),
+    "Read \"at least N days\" of leaf-active as the full leaf period; N is the span the visits prove, and those spans run into the year's first or last visit.",
+    "Give a trend direction that changes when the left-out points are put back or when any single year is left out; those trends claim no direction.",
     "Fit a leaf-active slope through lower-bound sites or points; they are left out.",
     "Estimate plant abundance, productivity or demographic performance, or attribute a trend to climate.")
   for (s in cannot) y <- rp_para(st, paste0("-  ", s), y, fontsize = 9, gap = 0.03, indent = 0.1)

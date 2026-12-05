@@ -35,6 +35,9 @@ PHE_CODEBOOK_ROWS <- tibble::tribble(
   "onsets", "greenup", "numeric", "day-of-year", "1-366; NA if no green-up phase reached 'yes'", "Green-up onset: EARLIEST interval-censored onset across the bud-break phenophases (Breaking leaf buds, Initial growth, Emerging needles, Breaking needle buds). For Drought deciduous broadleaf, which NEON never scores for bud-break, a plant-year with no bud-break onset falls back to its first 'Young leaves' onset after a 'no' (see greenup_source). Interval-censored = midpoint between last preceding 'no' and first 'yes'; may be a .5. Carry-over rule: when a phase is 'yes' at the first visit of the year and the plant's last visit of the previous year (at most 31 days earlier) was also 'yes', those are leaves carried over from December, so the onset is the first later no-to-yes transition (NA if none; see carryover); when that December visit was 'no', the onset is the midpoint across the new year, clamped to day 1. With no visit in the 31 days before a first-visit 'yes', left-censored to that first 'yes' (see left_censored). A growth form with at least 35% of its (>= 10) onsets on or after day 274 at a site (SJER and SOAP forbs and graminoids, which sprout with autumn rain), or with at least 35% of its (>= 10) plant-years carried over from December (LAJA graminoids and semi-evergreen broadleaf), has no calendar-year green-up there and is NA.",
   "onsets", "greenup_lo", "numeric", "day-of-year", "1-366; NA when left_censored or greenup is NA", "Lower end of the visit bracket around greenup, from the same phase as greenup: the last 'no' day before the first 'yes' (for a carried-over plant-year, the 'no' of the later no-to-yes transition; for an onset bridged across the new year, day 1). NA when the onset is left-censored: the true onset could be any earlier day.",
   "onsets", "greenup_hi", "numeric", "day-of-year", "1-366; NA when greenup is NA", "Upper end of the visit bracket around greenup: the first 'yes' day of the onset (the later transition's 'yes' for a carried-over plant-year). greenup lies between greenup_lo and greenup_hi; the bracket bounds visit spacing and censoring, not sampling error.",
+  "onsets", "greenup_last_no_date", "character", "", "ISO YYYY-MM-DD; NA when greenup_lo is NA", "greenup_lo as a calendar date in that year: the last 'no' visit before the first 'yes'.",
+  "onsets", "greenup_interval_days", "numeric", "days", ">=0; NA when greenup_lo or greenup_hi is NA", "greenup_hi minus greenup_lo: the days between the last 'no' and the first 'yes' visit. The onset lies somewhere in that gap; greenup is its midpoint.",
+  "onsets", "roster", "character", "", "first roster | added later; NA at a site with no dated roster change", "Which roster the plant is on: 'first roster' when it was watched in any year before the site's species list grew (the roster change in sampling_notes.csv), 'added later' otherwise. Years before and after the change watch different plants, so compare within a roster.",
   "onsets", "greenup_source", "character", "", "bud-break | young-leaves; NA when greenup is NA", "Which phenophase set greenup for this plant-year: a bud-break phase, or the Young-leaves fallback for drought-deciduous shrubs. Evergreen broadleaf - no leaf buds (e.g. Larrea), cacti and leafless evergreens have no green-up: their Young leaves are a rain flush on a plant that already carries leaves. A young-leaves value is a slightly later stage than bud-break and is kept out of onset_trend. NEON's tables lack 'Young leaves' records on some dates where 'Leaves' was scored between 2020 and 2021 (11 dates at JORN, 23 at GUAN, 14 at ONAQ, 13 at SRER), so a young-leaves green-up in those years can be late.",
   "onsets", "carryover", "logical", "", "TRUE | FALSE; NA when greenup is NA", "TRUE when the plant-year's green-up phase was already 'yes' at the first visit and also 'yes' at the plant's last visit of the previous year (at most 31 days earlier): the leaves carried over from December, so greenup is the first later no-to-yes transition, not a January onset. NA when greenup is NA, which includes a carried-over year with no later transition: that year cannot be told here from one with no green-up record.",
   "onsets", "flower", "numeric", "day-of-year", "1-366; NA if 'Open flowers' never 'yes'", "Flowering onset: the midpoint between the last 'no' and the first 'yes' visit for 'Open flowers'. Unlike greenup it has no bracket and no carry-over rule: when the plant was already flowering at its first visit of the year, flower is that visit's day and the true onset is earlier (see flower_left_censored).",
@@ -141,6 +144,57 @@ PHE_PROVENANCE <- list(
   neon_release = NA_character_,
   neon_doi     = NA_character_
 )
+
+# ---- (D) what the analysis zip writes --------------------------------------
+# The columns of onsets_by_individual_year.csv, in file order: key_onsets() plus
+# the taxon, the roster and the visit bracket in dates and days. Every name here
+# has an "onsets" row above (scripts/test_helpers.R checks that). greenup_phase_gap,
+# flower_left_censored and leaf_active_min are the flags of rule sheet sections
+# 3b, 12 and 7.
+ONSET_EXPORT_COLS <- c(
+  "individualID", "year", "scientificName", "growthForm", "roster",
+  "greenup", "greenup_lo", "greenup_last_no_date", "greenup_hi", "greenup_interval_days",
+  "greenup_source", "left_censored", "carryover", "greenup_phase_gap",
+  "flower", "flower_left_censored", "leaf_off",
+  "leaf_active", "leaf_active_min", "leaf_active_hi", "leaf_edge_start", "leaf_edge_end", "leaf_weeks",
+  "greenup_supported", "leaf_supported")
+# individual_summary.csv: the columns a bundle built before they existed lacks.
+# When any is missing the export re-derives the table with individual_summary().
+IND_SUMMARY_EXPORT_COLS <- c(
+  "taxonRank", "is_species", "greenup_source", "greenup_n_years", "flower_n_years",
+  "leaf_active_n_years", "greenup_lc_years", "n_years_watched",
+  "leaf_active_hi", "leaf_edge_years", "leaf_active_lower_bound",
+  "leaf_active_min", "greenup_upper_bound", "flower_lc_years", "flower_upper_bound")
+# README.txt inside the zip. spread = the sites with no single green-up day
+# (greenup_status species_spread), read from the site index by the caller.
+phe_bundle_readme <- function(site = "", app_version = "", spread = character(0), generated = Sys.Date()) {
+  c(
+    sprintf("NEON Plant Phenology Explorer \u00b7 analysis-ready export for site %s", site),
+    sprintf("Generated %s \u00b7 Desert Data Labs \u00b7 app %s", generated, app_version),
+    "Data product: NEON DP1.10055.001 (data.neonscience.org). Not affiliated with NEON/Battelle/NSF.", "",
+    "FILES:",
+    "  obs_long.csv                     one row per individual x visit x phenophase (tidy long)",
+    sprintf(paste0(
+      "  onsets_by_individual_year.csv    per individual-year green-up (+ greenup_lo = last 'no', greenup_last_no_date, greenup_hi = first 'yes', greenup_interval_days, roster, greenup_source, left_censored, carryover, ",
+      "greenup_phase_gap = TRUE when the green-up phase went unrecorded for more than %d days before its first 'yes': the row keeps its values and is left out of every summary), ",
+      "flower (+ flower_left_censored = already flowering at the first scored visit, so the true onset is earlier), leaf-off, ",
+      "leaf-active (+ leaf_active_min = the span the visits prove, leaf_active_hi = the span with unwatched edges filled to the year boundary, leaf_edge_start / leaf_edge_end = span runs into the year's first / last visit, leaf_weeks QC), greenup_supported, leaf_supported"),
+      as.integer(PHASE_GAP_DAYS)),
+    "  individual_summary.csv           one row per tagged plant (medians across SUPPORTED years; *_n_years are the n behind each median; greenup_upper_bound and flower_upper_bound = TRUE when at least half the plant's years were already underway at the first visit: read 'day N or earlier'; leaf_active_min, leaf_active_hi, leaf_edge_years, and leaf_active_lower_bound = TRUE when leaf_active is a lower bound: read it as 'at least leaf_active_min days', not the full leaf period)",
+    "  site_year_support.csv            per year: median visited weeks per plant, first visit day, and whether the year passed the support gate",
+    "  phenology_clock_weekly.csv       % of scored plant-years 'yes' per phenophase/week (typical-year pool; n>=5)",
+    "  onset_trend_by_species_year.csv  median bud-break green-up per species per supported year (n>=3 individuals); lc_share = share of its plant-years already greening at the first visit (at 0.5 or more the median is 'day N or earlier' and the app leaves it out of the trend fit)",
+    "  sampling_notes.csv               how NEON sampled this site: dated design changes, gaps and method notes, one sentence each, with the source",
+    "  sampling_effort_by_year.csv      per year: plants and species watched, visit dates January to June, median days between spring visits",
+    "  codebook.csv                     every column's type/units/definition + _phenophase_decode + _provenance", "",
+    sprintf("The site's typical green-up counts each species once: a species' day is the median of its plants' own medians, then the median over species with %d or more plants seen in %d or more calendar years. Where fewer than half of those species start within %d days of that median%s the app shows no single day, only where the species' own days lie.",
+            as.integer(SPECIES_MIN_PLANTS), as.integer(SPECIES_MIN_YEARS), as.integer(SPECIES_NEAR_DAYS),
+            if (length(spread)) sprintf(" (%s)", and_list(spread)) else ""),
+    "Unit of analysis: tagged plant individual (repeated measures); plotID = spatial block.",
+    "TIMING, not abundance. Onset is interval-censored between greenup_lo and greenup_hi; that bracket bounds visit spacing and censoring, not sampling error. The clock pools plant-year opportunities; repeat visits collapse within year and years stay separate.",
+    "leaf_off is the last leaf-week, NOT senescence (meaningless for multi-flush plants). Read leaf_active.",
+    "See codebook.csv for the full contract.")
+}
 
 # Build a single multi-section codebook data.frame ready to write as one CSV.
 phe_codebook_csv <- function(site = NA_character_, app_version = NA_character_) {
