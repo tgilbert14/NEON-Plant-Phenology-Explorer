@@ -340,23 +340,19 @@ rp_site_year <- function(tr) {
                n_species = length(unique(d$scientificName)), hollow = !nrow(solid)) }))
   out[order(out$year), , drop = FALSE]
 }
-# one-line verdict from trend_verdict() in the app's words
+# one-line verdict from trend_verdict() in the app's words (trend_sentence(),
+# the same template the banner prints)
 rp_verdict <- function(tr, leaf = FALSE) {
   if (is.null(tr) || !nrow(tr) || !exists("trend_verdict", inherits = TRUE)) return(NA_character_)
   v <- tryCatch(trend_verdict(tr), error = function(e) NULL); if (is.null(v)) return(NA_character_)
-  left <- if (v$n_left_out > 0) sprintf(" %d species-year %s left out as %s.", v$n_left_out,
-    if (v$n_left_out == 1) "point is" else "points are", if (leaf) "lower bounds" else "upper bounds") else ""
-  switch(v$verdict,
-    too_short = sprintf("Too short to fit a trend: %d %s with a solid median; about %d or more are needed.%s",
-                        v$ny, rp_plural(v$ny, "year"), TREND_MIN_YEARS, left),
-    none = sprintf("No detectable linear shift (%.1f days/yr, 95%% interval %.1f to %.1f).%s", v$slope, v$lo, v$hi, left),
-    depends = if (identical(v$reason, "species"))
-        sprintf("The year medians move, but the direction is not confirmed within species (the species watched changed from year to year), so none is claimed.%s", left)
-      else sprintf("The direction depends on how the left-out points are treated, so none is claimed.%s", left),
-    up = , down = sprintf("Changed %.1f days/yr %s (95%% interval %.1f to %.1f), descriptive only.%s", abs(v$slope),
-                          if (leaf) (if (v$verdict == "up") "longer" else "shorter") else (if (v$verdict == "up") "later" else "earlier"),
-                          v$lo, v$hi, left),
-    NA_character_)
+  kind <- if (leaf) "lower bound" else "upper bound"
+  left <- if (v$n_left_out == 1) sprintf(" 1 species-year point is left out as %s %s.", if (leaf) "a" else "an", kind)
+    else if (v$n_left_out > 1) sprintf(" %d species-year points are left out as %ss.", v$n_left_out, kind) else ""
+  up <- identical(v$verdict, "up")
+  dir <- if (leaf) (if (up) "longer" else "shorter") else (if (up) "later" else "earlier")
+  txt <- trend_sentence(v, if (leaf) "leaf-active days" else "green-up", dir)
+  if (is.na(txt)) return(NA_character_)
+  paste0(txt, if (v$verdict %in% c("up", "down")) " Descriptive only." else "", left)
 }
 
 # ---- the composer -----------------------------------------------------------
@@ -432,7 +428,8 @@ phe_report_pdf <- function(file, site, label, inds, obs, ind_summary, site_row,
   cov_note <- if (is.na(cov)) "undefined without a supported season"
     else if (is.finite(fb_share) && fb_share > 0) sprintf("of tagged plants; %s of those onsets from first Young leaves", rp_pct(fb_share))
     else "of tagged plants with a supported green-up onset"
-  la_lab <- if (is.na(la)) NA_character_ else leaf_label(la, if (la_status == "lower_bound") "lower_bound" else "point")
+  la_min <- rp_num(g("leaf_active_min"))
+  la_lab <- if (is.na(la)) NA_character_ else leaf_label(la, if (la_status == "lower_bound") "lower_bound" else "point", la_min)
   la_note <- if (is.na(la)) {
     if (status == "short_record") "too few seasons monitored" else "no supported leaf-active span"
   } else if (la_status == "lower_bound") "lower bound: many spans run into the year's first or last visit"
@@ -441,7 +438,7 @@ phe_report_pdf <- function(file, site, label, inds, obs, ind_summary, site_row,
   la_explain <- if (is.na(la)) NA_character_ else if (la_status == "lower_bound")
     sprintf(paste("Leaf-active %s: %s of leaf plant-years run into the year's first or last visit, and the visits allow up to",
                   "%s days, so %s is the shortest the leaf period could be, not its full length."),
-            la_lab, rp_pct(la_edge), rp_int(la_hi), rp_int(la))
+            la_lab, rp_pct(la_edge), rp_int(la_hi), rp_int(if (is.na(la_min)) la else la_min))
   else sprintf("Leaf-active %s: the spans the visits allow add less than 14 days, so the median is read as the leaf period.", la_lab)
   lead_leaf <- is.finite(cov) && cov < 0.5
 

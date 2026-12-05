@@ -10,8 +10,9 @@
 #                               so the "Find a plant" search can find them.
 #                               The per-(species x site) year span
 #                               (year_min / year_max) comes from obs. The
-#                               days carrying leaves (leaf_active) and its bound
-#                               flag come from the same per-plant rows.
+#                               days carrying leaves (leaf_active), its bound
+#                               flag and leaf_active_min come from the same
+#                               per-plant rows.
 #   data/national_onsets.rds  - the supported onset values: greenup, flower and
 #                               leaf_active (medians over supported plant-years
 #                               for species with at least three tagged plants
@@ -24,11 +25,13 @@
 # Writes data/search_index.rds = list(taxa, sites, built):
 #   $taxa  — tidy (species × site) occurrence rows: scientificName, growthForm,
 #            site, state, lat, lng, elevation_m, n_ind, greenup (median DOY),
-#            flower, leaf_active, leaf_active_lower_bound, year_min, year_max,
-#            name, n_greenup_ind. leaf_active_lower_bound is TRUE when the
-#            plants' median leaf_active_hi (the longest span the visits allow)
-#            exceeds leaf_active by at least BOUND_POINT_TOL days, so the value
-#            reads "at least"; NA when leaf_active is NA.
+#            flower, leaf_active, leaf_active_lower_bound, leaf_active_min,
+#            year_min, year_max, name, n_greenup_ind. leaf_active_lower_bound
+#            is TRUE when the plants' median leaf_active_hi (leaf_active with
+#            unbridged edges filled to the year boundary) exceeds leaf_active by
+#            at least BOUND_POINT_TOL days; NA when leaf_active is NA. Then the
+#            label reads "at least {leaf_active_min} days": leaf_active_min is
+#            the same median of the span the visits prove.
 #   $sites — the site-level table for the threshold query (one row/site),
 #            site, name, state, median_greenup, median_leaf_active, greenup_lo,
 #            greenup_hi, greenup_status, year_min, year_max, n_species,
@@ -91,7 +94,8 @@ for (f in files) {
                          individualID = as.character(individualID),
                          growthForm = as.character(growthForm),
                          leaf_active = if ("leaf_active" %in% names(ind)) suppressWarnings(as.numeric(leaf_active)) else NA_real_,
-                         leaf_active_hi = if ("leaf_active_hi" %in% names(ind)) suppressWarnings(as.numeric(leaf_active_hi)) else NA_real_)
+                         leaf_active_hi = if ("leaf_active_hi" %in% names(ind)) suppressWarnings(as.numeric(leaf_active_hi)) else NA_real_,
+                         leaf_active_min = if ("leaf_active_min" %in% names(ind)) suppressWarnings(as.numeric(leaf_active_min)) else NA_real_)
   }
   if ("date" %in% names(o)) {
     observed_dates <- suppressWarnings(as.Date(as.character(o$date)))
@@ -115,12 +119,14 @@ spans <- if (length(span_rows)) dplyr::bind_rows(span_rows) else
 # come from the bundle's per-plant summary, so evergreens with no green-up (Larrea)
 # still show a season length: the median across plants of each plant's median
 # over supported years, where at least three plants carry a value. The same
-# plants give leaf_active_hi; the gap between the two flags a lower bound.
+# plants give leaf_active_hi; the gap between the two flags a lower bound. The
+# same plants give leaf_active_min, the number an "at least" label prints.
 mode_form <- function(x) { x <- x[!is.na(x) & nzchar(x)]; if (!length(x)) return(NA_character_)
   tb <- table(x); names(tb)[which.max(tb)] }   # table() sorts names, so ties break alphabetically
 roster <- if (length(roster_rows)) dplyr::bind_rows(roster_rows) else
   tibble::tibble(site = character(), scientificName = character(), individualID = character(),
-                 growthForm = character(), leaf_active = numeric(), leaf_active_hi = numeric())
+                 growthForm = character(), leaf_active = numeric(), leaf_active_hi = numeric(),
+                 leaf_active_min = numeric())
 # one national_onsets row per (site, species): if a species ever splits across
 # growth forms, keep the row with the most green-up plants (then first form).
 onsets <- NO %>%
@@ -142,6 +148,8 @@ taxa <- roster %>%
                    n_leaf = sum(is.finite(leaf_active)),
                    leaf_active_hi = if (n_leaf >= 3L && any(is.finite(leaf_active_hi[is.finite(leaf_active)])))
                      round(stats::median(leaf_active_hi[is.finite(leaf_active) & is.finite(leaf_active_hi)])) else NA_real_,
+                   leaf_active_min = if (n_leaf >= 3L && any(is.finite(leaf_active_min[is.finite(leaf_active)])))
+                     round(stats::median(leaf_active_min[is.finite(leaf_active) & is.finite(leaf_active_min)])) else NA_real_,
                    leaf_active = if (n_leaf >= 3L)
                      round(stats::median(leaf_active[is.finite(leaf_active)])) else NA_real_,
                    .groups = "drop") %>%
@@ -158,7 +166,7 @@ taxa$elevation_m <- suppressWarnings(as.integer(neon_sites$elevation_m[mi]))
 taxa$name        <- as.character(neon_sites$name[mi])
 taxa <- taxa %>%
   dplyr::select(scientificName, growthForm, site, state, lat, lng, elevation_m, n_ind,
-                greenup, flower, leaf_active, leaf_active_lower_bound, year_min, year_max,
+                greenup, flower, leaf_active, leaf_active_lower_bound, leaf_active_min, year_min, year_max,
                 name, n_greenup_ind)
 # stable order: species, then green-up (NA last), then site
 taxa <- taxa[order(taxa$scientificName, taxa$greenup, taxa$site, na.last = TRUE, method = "radix"), , drop = FALSE]

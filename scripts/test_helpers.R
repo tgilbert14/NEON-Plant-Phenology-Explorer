@@ -383,37 +383,68 @@ check(nrow(lt_tr) == 6L && identical(names(lt_tr)[ncol(lt_tr)], "lc_share") &&
         identical(trend_hollow(lt_tr), lt_tr$scientificName == "Species alpha" & lt_tr$year == 2020),
       "onset trend carries lc_share and a half-censored species-year is hollow")
 
-# 4. Trend verdict, one species point per year 2017-2022 (fit A 1.03 per year).
+# 4. Trend verdict, fit W (scripts/headline_rules.md section 9): a year effect and
+# a species effect on every solid point, a line through the year effects, and a
+# one-year-out check. One species point per year 2017-2022 first.
 tv_base <- tibble(scientificName = "Species alpha", year = 2017:2022,
                   onset = c(100, 102, 101, 104, 103, 106), n = 3L, lc_share = 0)
 tv_low <- bind_rows(tv_base, tibble(scientificName = "Species alpha", year = 2023L, onset = 60, n = 3L, lc_share = 0.5))
 tv_high <- tv_low; tv_high$onset[tv_high$year == 2023] <- 108
 tv_short <- tv_base; tv_short$lc_share[tv_short$year %in% c(2018, 2020)] <- 0.5
-v_low <- trend_verdict(tv_low); v_high <- trend_verdict(tv_high); v_short <- trend_verdict(tv_short)
-r2 <- function(x) round(x, 2)
-check(v_low$verdict == "depends" && r2(v_low$slope) == 1.03 && r2(v_low$lo) == 0.30 && r2(v_low$hi) == 1.76 &&
+v_base <- trend_verdict(tv_base); v_low <- trend_verdict(tv_low); v_high <- trend_verdict(tv_high)
+v_short <- trend_verdict(tv_short)
+r2 <- function(x) round(x, 2); r3 <- function(x) round(x, 3)
+one_year <- function(v) v$verdict == "depends" && identical(v$reason, "one_year") && r3(v$slope) == 1.029 &&
+  r3(v$lo) == 0.300 && r3(v$hi) == 1.757 && v$loyo_same == 4L && v$loyo_n == 6L
+check(one_year(v_base) && one_year(v_high) && v_high$n_left_out == 1L &&
+        v_low$verdict == "depends" && identical(v_low$reason, "left_out") && r3(v_low$slope) == 1.029 &&
         r2(v_low$slope_all) == -3.93 && r2(v_low$lo_all) == -11.30 && r2(v_low$hi_all) == 3.44 &&
-        v_low$ny == 6L && v_low$ny_all == 7L && v_low$n_points == 7L && v_low$n_left_out == 1L &&
-        v_high$verdict == "up" && r2(v_high$slope) == 1.03 &&
-        v_short$verdict == "too_short" && v_short$ny == 4L &&
+        v_low$ny == 6L && v_low$n_points == 6L && v_low$n_left_out == 1L &&
+        v_short$verdict == "too_short" && v_short$ny == 4L && v_short$loyo_n == 0L && v_short$loyo_same == 0L &&
         all(is.na(unlist(v_short[c("slope", "lo", "hi", "slope_all", "lo_all", "hi_all")]))) &&
-        trend_verdict(NULL)$verdict == "too_short" && trend_verdict(NULL)$n_points == 0L,
-      "trend verdict separates a robust direction from one that depends on left-out points")
-# A direction made only by a changing species list. Species late is flat at day 150 and
-# watched 2017-2019; species early is flat at day 100 and watched 2019-2022. The year
-# medians fall (fit A excludes zero) while no species moved (fit C is flat).
+        trend_verdict(NULL)$verdict == "too_short" && trend_verdict(NULL)$n_points == 0L &&
+        trend_verdict(NULL)$n_left_out == 0L && is.na(trend_verdict(NULL)$species_min),
+      "trend verdict: a direction that one year or the left-out points can undo is not claimed")
+# A direction made only by a changing species list: no species moved, so W sees none.
 tv_mix <- bind_rows(tibble(scientificName = "Species late", year = 2017:2019, onset = c(150, 151, 150), n = 3L, lc_share = 0),
                     tibble(scientificName = "Species early", year = 2019:2022, onset = c(100, 101, 100, 101), n = 3L, lc_share = 0))
 v_mix <- trend_verdict(tv_mix)
-# the same two species moving together keep their direction
+# the same two species moving together: W keeps fit A's slope, the one-year check holds it back
 tv_both <- bind_rows(tibble(scientificName = "Species late", year = 2017:2022, onset = 150 + c(0, 2, 1, 4, 3, 6), n = 3L, lc_share = 0),
                      tibble(scientificName = "Species early", year = 2017:2022, onset = 100 + c(0, 2, 1, 4, 3, 6), n = 3L, lc_share = 0))
 v_both <- trend_verdict(tv_both)
-check(v_mix$verdict == "depends" && identical(v_mix$reason, "species") && v_mix$ny == 6L && v_mix$hi < 0 &&
-        v_mix$lo_within < 0 && v_mix$hi_within > 0 &&
-        v_both$verdict == "up" && is.na(v_both$reason) && r2(v_both$slope) == 1.03 && r2(v_both$slope_within) == 1.03 &&
-        identical(v_low$reason, "left_out") && is.na(v_high$reason) && r2(v_high$slope_within) == 1.03,
+check(v_mix$verdict == "none" && is.na(v_mix$reason) && r3(v_mix$slope) == 0.086 && r3(v_mix$lo) == -0.303 &&
+        r3(v_mix$hi) == 0.474 && v_mix$ny == 6L && v_mix$species_min == 1L && v_mix$species_max == 2L &&
+        v_mix$loyo_same == 0L && v_mix$loyo_n == 6L && one_year(v_both),
       "trend verdict claims no direction when only the species list changed")
+# Two species over 2015 to 2022, each moving 2 days a year with its own scatter:
+# a direction that holds with every year left out. With the species swapped part
+# way (linked through 2018 and 2019) the same slope has a wide interval; with no
+# shared year the larger linked group has 4 years.
+k8 <- 0:7; e8 <- c(0, 1, -1, 0, 1, -1, 0, 1)
+w_a <- tibble(scientificName = "Species a", year = 2015L + k8, onset = 150 + 2 * k8 + e8, n = 3L, lc_share = 0)
+w_b <- tibble(scientificName = "Species b", year = 2015L + k8, onset = 100 + 2 * k8 + rev(e8), n = 3L, lc_share = 0)
+v_up <- trend_verdict(bind_rows(w_a, w_b))
+v_swap <- trend_verdict(bind_rows(w_a[w_a$year <= 2019, ], w_b[w_b$year >= 2018, ]))
+v_apart <- trend_verdict(bind_rows(w_a[w_a$year <= 2018, ], w_b[w_b$year >= 2019, ]))
+check(v_up$verdict == "up" && r3(v_up$slope) == 2 && r3(v_up$lo) == 1.717 && r3(v_up$hi) == 2.283 &&
+        v_up$loyo_same == 8L && v_up$loyo_n == 8L && v_up$n_species == 2L && v_up$n_points == 16L &&
+        v_swap$verdict == "none" && r3(v_swap$slope) == 2 && r3(v_swap$lo) == -0.995 && r3(v_swap$hi) == 4.995 &&
+        v_apart$verdict == "too_short" && v_apart$ny == 4L && is.na(v_apart$slope),
+      "fit W recovers a shared 2-day shift, widens when the species swap, and needs linked years")
+check(identical(trend_sentence(v_mix, "green-up"),
+                paste("Across 6 years (1 to 2 species a year), with each species compared with itself, green-up",
+                      "shows no detectable shift (0.1 days/yr, 95% interval -0.3 to 0.5).")) &&
+        identical(trend_sentence(v_up, "green-up", "later"),
+                  paste("Across 8 years (2 to 2 species a year), with each species compared with itself, green-up",
+                        "changed 2.0 days/yr later (95% interval 1.7 to 2.3).")) &&
+        grepl("(4 of 6 hold)", trend_sentence(v_base, "green-up"), fixed = TRUE) &&
+        identical(trend_sentence(v_short, "green-up"), "Only 4 years here can be compared within species; about 6 are needed.") &&
+        identical(trend_sentence(list(verdict = "none", slope = -0.04, lo = -0.5, hi = 0.4, ny = 6L, species_min = 1L,
+                                      species_max = 2L), "green-up") ,
+                  paste("Across 6 years (1 to 2 species a year), with each species compared with itself, green-up",
+                        "shows no detectable shift (0.0 days/yr, 95% interval -0.5 to 0.4).")),
+      "trend sentences print W's numbers to 0.1 and never -0.0")
 
 # 5. Leaf spans with the year-boundary bridge.
 lf_full <- bind_rows(lapply(2019:2021, function(y) obs_row("F1", y, seq(5, 362, 14), "yes", "Leaves")))
@@ -455,8 +486,11 @@ lb_obs <- function(last) bind_rows(lapply(2020:2021, function(y) bind_rows(
   obs_row("E2", y, 100, "no", "Leaves"), obs_row("E2", y, c(107, last), "yes", "Leaves"),
   obs_row("E3", y, 100, "no", "Leaves"), obs_row("E3", y, 107, "yes", "Leaves"), obs_row("E3", y, last, "no", "Leaves"))))
 lb1 <- leaf_bounds(leaf_spans(lb_obs(300))); lb2 <- leaf_bounds(leaf_spans(lb_obs(355)))
-check(lb1$status == "lower_bound" && lb1$value == 196 && lb1$hi == 263 &&
-        identical(leaf_label(lb1$value, lb1$status), "at least 196 days") && lb1$edge_share == round(4 / 6, 3) &&
+# The "at least" label prints the proven span (E1 and E2 107 to 300: 193 days;
+# E3 0), not the midpoint value 196 (section 8, amended 2026-12-05).
+check(lb1$status == "lower_bound" && lb1$value == 196 && lb1$hi == 263 && lb1$min == 193 &&
+        identical(leaf_label(lb1$value, lb1$status, lb1$min), "at least 193 days") &&
+        is.na(leaf_label(lb1$value, lb1$status)) && lb1$edge_share == round(4 / 6, 3) &&
         lb2$status == "point" && lb2$value == 252 && identical(leaf_label(lb2$value, lb2$status), "252 days") &&
         leaf_bounds(NULL)$status == "none" && is.na(leaf_label(NA, "none")),
       "an unbridged leaf edge makes the site span a lower bound read 'at least'")
@@ -471,8 +505,9 @@ ie_inds <- tibble(individualID = c("E1", "E3"), scientificName = "Species alpha"
 ie <- individual_summary(ie_obs, ie_inds)
 e1 <- ie[ie$individualID == "E1", ]; e3 <- ie[ie$individualID == "E3", ]
 check(identical(names(ie), c(names(ie_inds), "greenup", "flower", "leaf_off", "leaf_active", "leaf_active_hi",
-                             "greenup_source", "greenup_n_years", "flower_n_years", "leaf_active_n_years",
-                             "greenup_lc_years", "leaf_edge_years", "leaf_active_lower_bound", "n_years",
+                             "leaf_active_min", "greenup_source", "greenup_n_years", "flower_n_years",
+                             "leaf_active_n_years", "greenup_lc_years", "greenup_upper_bound", "flower_lc_years",
+                             "flower_upper_bound", "leaf_edge_years", "leaf_active_lower_bound", "n_years",
                              "n_years_watched")) &&
         e1$leaf_edge_years == 3L && e3$leaf_edge_years == 0L &&
         e1$leaf_active == 196 && e1$leaf_active_hi == 262 && isTRUE(e1$leaf_active_lower_bound) &&
@@ -691,8 +726,10 @@ check(nrow(production_site) == 1L &&
 abby <- readRDS(file.path(root, "data", "sites", "ABBY.rds"))
 abby_ko <- key_onsets(abby$obs)
 abby_fresh <- individual_summary(abby$obs, abby$inds)
+# green-up years leave out phase-gap plant-years (section 3b); flower and leaf keep them
 years_with <- function(value, supported) {
-  n <- tapply(is.finite(abby_ko[[value]]) & abby_ko[[supported]] %in% TRUE, abby_ko$individualID, sum)
+  gap <- if (value == "greenup") abby_ko$greenup_phase_gap %in% TRUE else FALSE
+  n <- tapply(is.finite(abby_ko[[value]]) & abby_ko[[supported]] %in% TRUE & !gap, abby_ko$individualID, sum)
   as.integer(unname(n[as.character(abby$inds$individualID)]))
 }
 abby_want <- list(greenup_n_years = years_with("greenup", "greenup_supported"),
@@ -711,5 +748,158 @@ check(max(abby$ind_summary$greenup_n_years, na.rm = TRUE) >= SUPPORT_MIN_YEARS &
         all(abby$ind_summary$greenup_n_years <= abby$ind_summary$n_years_watched, na.rm = TRUE) &&
         all(abby$ind_summary$greenup_lc_years <= abby$ind_summary$greenup_n_years, na.rm = TRUE),
       "ABBY bundle: the exported *_n_years count years, not 0 or 1")
+
+# --- rule sheet amendments of 2026-12-05 (scripts/headline_rules.md 3b, 6 to 12) ---
+# Real-bundle checks read the committed obs and recompute with the helpers.
+site_obs <- local({ cache <- list(); function(code) {
+  if (is.null(cache[[code]])) {
+    b <- readRDS(file.path(root, "data", "sites", paste0(code, ".rds")))
+    o <- b$obs
+    for (cc in c("phenophaseName", "status", "intensity", "growthForm"))
+      if (cc %in% names(o)) o[[cc]] <- as.character(o[[cc]])
+    b$obs <- normalize_doy(o)
+    cache[[code]] <<- b
+  }
+  cache[[code]] } })
+site_row <- function(code) { b <- site_obs(code); site_phe_summary(b$obs, b$inds, b$meta) }
+
+# Section 6. A species votes with 3 plants over 2 or more calendar years: three
+# plants each seen in a different year vote; five plants all seen in one year do not.
+vote_k <- bind_rows(
+  tibble(individualID = c("V1", "V2", "V3"), year = 2018:2020, greenup = 100, greenup_lo = 97, greenup_hi = 103,
+         left_censored = FALSE),
+  tibble(individualID = paste0("W", 1:5), year = 2019L, greenup = 200, greenup_lo = 197, greenup_hi = 203,
+         left_censored = FALSE))
+vote_taxa <- tibble(individualID = c("V1", "V2", "V3", paste0("W", 1:5)),
+                    scientificName = c(rep("Species three years", 3), rep("Species one year", 5)))
+vb <- greenup_bounds_species(vote_k, vote_taxa)
+check(vb$n_species == 1L && identical(vb$voters, "Species three years") && vb$status == "point" && vb$value == 100 &&
+        vb$n_plants == 3L && vb$n_species_short == 0L,
+      "a species votes with three plants over two or more years, not with five plants in one year")
+# Species spread: exactly half the voters within 30 days keeps the day; a voter
+# exactly 30 days from the site's day counts as near.
+spread_k <- function(mids) bind_rows(lapply(seq_along(mids), function(i) tibble(
+  individualID = paste0("S", i, "P", 1:3), year = rep(2018:2019, length.out = 3), greenup = mids[i],
+  greenup_lo = mids[i] - 3, greenup_hi = mids[i] + 3, left_censored = FALSE)))
+spread_taxa <- function(n) tibble(individualID = paste0("S", rep(seq_len(n), each = 3), "P", 1:3),
+                                  scientificName = paste("Species", rep(seq_len(n), each = 3)))
+sp_half <- greenup_bounds_species(spread_k(c(100, 110, 160, 170)), spread_taxa(4))
+sp_30 <- greenup_bounds_species(spread_k(c(100, 130, 200)), spread_taxa(3))
+sp_31 <- greenup_bounds_species(spread_k(c(99, 130, 200)), spread_taxa(3))
+check(sp_half$status == "point" && sp_half$value == 135 && sp_half$near == 2L &&
+        sp_30$status == "point" && sp_30$near == 2L &&
+        sp_31$status == "species_spread" && sp_31$near == 1L && is.na(sp_31$value) && is.na(sp_31$lo) &&
+        is.na(sp_31$hi) && sp_31$value_raw == 130 && sp_31$sp_min == 99 && sp_31$sp_max == 200 &&
+        identical(greenup_label(NA, NA, NA, "species_spread", q1 = sp_31$q1, q3 = sp_31$q3,
+                                n_species = sp_31$n_species, sp_min = sp_31$sp_min, sp_max = sp_31$sp_max),
+                  "no single day; the 3 species between day 99 and day 200") &&
+        identical(greenup_label(NA, NA, NA, "species_spread", q1 = 22, q3 = 90, n_species = 12L, sp_min = 5, sp_max = 300),
+                  "no single day; half the species between day 22 and day 90") &&
+        is.na(greenup_label(NA, NA, NA, "species_spread")),
+      "species spread: half the voters near keeps the day, 30 days counts as near, and the label names the spread")
+moab <- site_row("MOAB"); moab_b <- site_obs("MOAB")
+moab_ko <- key_onsets(moab_b$obs)
+moab_sp <- greenup_species_table(moab_ko[moab_ko$greenup_supported %in% TRUE, , drop = FALSE], plant_taxa(moab_b$obs))
+ephedra <- moab_sp[grepl("^Ephedra viridis", moab_sp$sp), ]
+check(nrow(ephedra) == 1L && ephedra$n == 29L && ephedra$years == 1L &&
+        moab$greenup_n_species == 8L && moab$median_greenup == 78 && moab$greenup_status == "point" &&
+        moab$greenup_species_near == 6L,
+      "MOAB: Ephedra viridis (29 plants, one year) does not vote; 8 species give day 78, 6 of them near")
+tree <- site_row("TREE"); nogp <- site_row("NOGP"); srer <- site_row("SRER")
+check(tree$median_greenup == 113 && tree$greenup_n_species == 19L && tree$greenup_n_species_short == 16L &&
+        nogp$median_greenup == 116 && nogp$greenup_status == "point" && nogp$greenup_n_species == 20L &&
+        nogp$greenup_species_near == 15L,
+      "TREE keeps day 113 over 19 voters (16 on two seasons); NOGP keeps day 116 with 15 of 20 near")
+check(srer$greenup_status == "species_spread" && srer$greenup_n_species == 12L && srer$greenup_species_near == 5L &&
+        srer$greenup_species_q1 == 22 && srer$greenup_species_q3 == 90 &&
+        is.na(srer$median_greenup) && is.na(srer$greenup_lo) && is.na(srer$greenup_hi) &&
+        identical(greenup_label(srer$median_greenup, srer$greenup_lo, srer$greenup_hi, srer$greenup_status,
+                                q1 = srer$greenup_species_q1, q3 = srer$greenup_species_q3,
+                                n_species = srer$greenup_n_species),
+                  "no single day; half the species between day 22 and day 90"),
+      "SRER is species_spread: 5 of 12 voters near, half the species between day 22 and day 90")
+
+# Section 3b. The green-up phase went unrecorded before its first 'yes'. A hole of
+# exactly 31 days is not flagged, 32 days is; a hole after the first 'yes' is not.
+gap_obs <- function(id, yes_day, hole, after = FALSE) bind_rows(
+  obs_row(id, 2020, c(100, hole, yes_day), "yes", "Leaves"),
+  obs_row(id, 2020, 100, "no", "Breaking leaf buds"),
+  if (after) obs_row(id, 2020, c(107, 200), "yes", "Breaking leaf buds") else obs_row(id, 2020, yes_day, "yes", "Breaking leaf buds"))
+gap_fixture <- bind_rows(gap_obs("H31", 131, 115), gap_obs("H32", 132, 115), gap_obs("HA", 200, 150, after = TRUE))
+gg <- greenup_onsets(gap_fixture)
+gp <- function(id) gg$greenup_phase_gap[gg$individualID == id]
+check(identical(gp("H31"), FALSE) && identical(gp("H32"), TRUE) && identical(gp("HA"), FALSE) &&
+        identical(gg$greenup[gg$individualID == "H32"], 116),
+      "a phase hole of 31 days is not flagged, 32 days is, and a hole after the first 'yes' is not")
+jorn <- site_obs("JORN"); jorn_ko <- key_onsets(jorn$obs)
+jorn_sp <- plant_taxa(jorn$obs)$scientificName[match(jorn_ko$individualID, plant_taxa(jorn$obs)$individualID)]
+pros21 <- is.finite(jorn_ko$greenup) & jorn_ko$year == 2021 & grepl("^Prosopis glandulosa", jorn_sp)
+moab_ig23 <- moab_ko[moab_ko$year == 2023 & is.finite(moab_ko$greenup), ]
+check(sum(pros21) == 24L && all(jorn_ko$greenup_phase_gap[pros21]) &&
+        all(is.na(jorn_ko$greenup_phase_gap[!is.finite(jorn_ko$greenup)])) &&
+        nrow(moab_ig23) > 0L && !any(moab_ig23$greenup_phase_gap),
+      "JORN Prosopis glandulosa 2021: 24 plant-years flagged; MOAB 2023 Initial growth: none")
+
+# Sections 7 and 8. One run (no 100, yes 107, yes 114, no 121): the visits prove
+# 7 days, the midpoint span is 14, and so is hi. A plant bridged in leaf all year
+# proves the whole year.
+lm_one <- leaf_spans(obs_row("M1", 2020, c(100, 107, 114, 121), c("no", "yes", "yes", "no"), "Leaves"))
+check(identical(lm_one$leaf_active_min, 7) && identical(lm_one$leaf_active, 14) && identical(lm_one$leaf_active_hi, 14) &&
+        identical(lsf$leaf_active_min[2], 366) &&
+        identical(lsc$leaf_active_min, c(90, 90, 90, 153, 153)),
+      "leaf_active_min is the span the visits prove; a 'yes' across the new year moves the edge, a 'no' does not")
+leaf_site <- function(code) { r <- site_row(code); c(r$leaf_active_min, r$median_leaf_active, r$leaf_active_hi) }
+harv <- site_row("HARV")
+check(identical(leaf_site("ONAQ"), c(81, 100, 160)) && identical(leaf_site("LAJA"), c(322, 336, 358)) &&
+        identical(leaf_site("TOOL"), c(90, 92, 200)) &&
+        identical(leaf_label(harv$median_leaf_active, harv$leaf_active_status, harv$leaf_active_min), "174 days") &&
+        harv$leaf_active_min == 170,
+      "site leaf min / value / hi: ONAQ 81/100/160, LAJA 322/336/358, TOOL 90/92/200; HARV still reads 174 days")
+bad_order <- 0L; n_py <- 0L
+for (f in list.files(file.path(root, "data", "sites"), pattern = "[.]rds$", full.names = TRUE)) {
+  o <- readRDS(f)$obs
+  for (cc in c("phenophaseName", "status")) o[[cc]] <- as.character(o[[cc]])
+  ls_all <- leaf_spans(normalize_doy(o))
+  n_py <- n_py + nrow(ls_all)
+  bad_order <- bad_order + sum(!(ls_all$leaf_active_min <= ls_all$leaf_active & ls_all$leaf_active <= ls_all$leaf_active_hi))
+}
+check(n_py > 0L && bad_order == 0L, sprintf("leaf_active_min <= leaf_active <= leaf_active_hi on all %d plant-years", n_py))
+
+# Section 12. Export flags. ONAQ 06011 and 06003 lose their 2021 green-up to the
+# phase gap of section 3b (06011: 2 years and 1 censored before, now 1 and 0;
+# 06003: 5 and 2 before, now 4 and 2), so the flags follow the sheet's rows.
+onaq <- site_obs("ONAQ"); onaq_is <- individual_summary(onaq$obs, onaq$inds)
+pl <- function(id) onaq_is[onaq_is$individualID == id, ]
+guan <- site_obs("GUAN"); guan_ko <- key_onsets(guan$obs)
+harv_b <- site_obs("HARV"); harv_ko <- key_onsets(harv_b$obs)
+fl <- function(ko, id, y) ko[ko$individualID == id & ko$year == y, c("flower", "flower_left_censored")]
+check(pl("NEON.PLA.D15.ONAQ.06011")$greenup_n_years == 1L && identical(pl("NEON.PLA.D15.ONAQ.06011")$greenup_upper_bound, FALSE) &&
+        pl("NEON.PLA.D15.ONAQ.06003")$greenup_n_years == 4L && pl("NEON.PLA.D15.ONAQ.06003")$greenup_lc_years == 2L &&
+        identical(pl("NEON.PLA.D15.ONAQ.06003")$greenup_upper_bound, TRUE) &&
+        identical(unlist(fl(guan_ko, "NEON.PLA.D04.GUAN.06449", 2023), use.names = FALSE), c(3, 1)) &&
+        identical(unlist(fl(harv_ko, "NEON.PLA.D01.HARV.06013", 2016), use.names = FALSE), c(71, 1)) &&
+        all(is.na(onaq_is$greenup_upper_bound) == is.na(onaq_is$greenup)) &&
+        all(is.na(onaq_is$flower_upper_bound) == is.na(onaq_is$flower)),
+      "export flags: greenup_upper_bound, flower_left_censored and flower_upper_bound follow section 12")
+
+# Section 9 on real bundles: green-up from the bundle's points, leaf-active from
+# leaf_active_trend(). Values to the third decimal; counts exact.
+gtrend <- function(code) trend_verdict(onset_trend(site_obs(code)$obs))
+ltrend <- function(code) { b <- site_obs(code); trend_verdict(leaf_active_trend(b$obs, support = site_year_support(b$obs))) }
+ornl <- gtrend("ORNL"); serc <- gtrend("SERC"); cper <- ltrend("CPER"); onaq_l <- ltrend("ONAQ")
+check(ornl$verdict == "depends" && identical(ornl$reason, "one_year") && r2(ornl$slope) == -1.42 &&
+        r2(ornl$lo) == -2.79 && r2(ornl$hi) == -0.04 && ornl$ny == 8L && ornl$n_species == 20L &&
+        ornl$n_points == 90L && ornl$loyo_same == 0L && ornl$loyo_n == 8L &&
+        serc$verdict == "none" && r2(serc$slope) == -1.54 && r2(serc$lo) == -7.72 && r2(serc$hi) == 4.65 &&
+        cper$verdict == "none" && r2(cper$slope) == -9.47 && r2(cper$lo) == -37.34 && r2(cper$hi) == 18.40 &&
+        onaq_l$verdict == "too_short" && onaq_l$ny == 3L,
+      "real trends: ORNL green-up depends on one year, SERC and CPER leaf-active none, ONAQ leaf-active too short")
+abby_tr <- onset_trend(site_obs("ABBY")$obs)
+abby_v <- trend_verdict(abby_tr)
+abby_shift <- abby_tr; abby_shift$onset <- abby_shift$onset + 2 * (abby_shift$year - 2000)
+abby_v2 <- trend_verdict(abby_shift)
+check(abs(abby_v$slope - 1.662988) < 1e-6 && abs(abby_v2$slope - 3.662988) < 1e-6 &&
+        abs((abby_v$hi - abby_v$lo) - 7.577553) < 1e-6 && abs((abby_v2$hi - abby_v2$lo) - 7.577553) < 1e-6,
+      "adding 2 days a year to every ABBY point moves W's slope by exactly 2 and leaves its interval width")
 
 cat(sprintf("\nAll %d Plant Phenology helper contract tests passed.\n", passed))

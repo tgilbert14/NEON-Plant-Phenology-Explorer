@@ -62,7 +62,7 @@ server <- function(input, output, session) {
     list(found = nrow(row) > 0 && !is.na(status), status = if (is.na(status)) "none" else status,
          hi = num("greenup_hi"), lo = num("greenup_lo"), med = num("median_greenup"),
          la = num("median_leaf_active"), n_seasons = num("n_years_watched"),
-         la_hi = num("leaf_active_hi"), la_status = { s <- chr("leaf_active_status"); if (is.na(s)) "none" else s },
+         la_hi = num("leaf_active_hi"), la_min = num("leaf_active_min"), la_status = { s <- chr("leaf_active_status"); if (is.na(s)) "none" else s },
          la_edge = num("leaf_edge_share"), uncertain = num("uncertain_share"),
          forms = chr("greenup_autumn_forms"), carry_forms = chr("greenup_carry_forms"),
          fallback = num("greenup_fallback_share"),
@@ -142,7 +142,7 @@ server <- function(input, output, session) {
   # index without leaf_active_status reads as a point
   site_la_lab <- function(g) {
     if (!is.finite(g$la)) return(NA_character_)
-    leaf_label(g$la, if (g$la_status %in% c("point", "lower_bound")) g$la_status else "point")
+    leaf_label(g$la, if (g$la_status %in% c("point", "lower_bound")) g$la_status else "point", g$la_min)
   }
   # the uncertain-records disclosure (iris), NULL under UNCERTAIN_DISCLOSE
   uncertain_txt <- function(g) {
@@ -779,38 +779,29 @@ server <- function(input, output, session) {
         HTML("Green-up is scored for too few plants here to fit a trend. Switch <b>Show</b> to <b>Leaf-active days</b> for a longer, desert-safe series.")))
     }
     req(!is.null(tr) && nrow(tr) >= 3)
-    # trend_verdict(): fit A over the solid points only (hollow points are bounds,
-    # not values), checked against fit B over every point and fit C with each
-    # species centred on its own mean (the species list changes between years). Report days/YEAR with
-    # fit A's 95% interval; never extrapolate to "per decade".
+    # trend_verdict() (scripts/headline_rules.md section 9): fit W puts a year
+    # effect and a species effect on every solid point (hollow points are bounds,
+    # not values) and draws a line through the year effects, checked against the
+    # same fit on every point and with each year left out in turn. The sentence
+    # comes from trend_sentence(), shared with the PDF. Report days/YEAR with W's
+    # 95% interval; never extrapolate to "per decade".
     v <- trend_verdict(tr)
     left_txt <- function(n) if (n > 0) sprintf(" %d species-year point%s %s left out as %s.", n, if (n == 1) "" else "s", if (n == 1) "is" else "are",
-      if (lf) "lower bounds (spans that run into the year's first or last visit)" else "upper bounds (most plants already greening at the first visit)") else ""
+      if (lf) (if (n == 1) "a lower bound (its spans run into the year's first or last visit)" else "lower bounds (spans that run into the year's first or last visit)")
+      else (if (n == 1) "an upper bound (most of its plants already greening at the first visit)" else "upper bounds (most plants already greening at the first visit)")) else ""
     caveat <- if (lf) "<em>Descriptive and composition-sensitive: it is not a site-wide season-length estimate.</em>"
               else "<em>Descriptive and composition-sensitive: it is not a causal or site-wide population trend.</em>"
-    if (identical(v$verdict, "too_short")) return(insight_banner("hourglass-split", tone = "navy",
-      HTML(sprintf("Only <b>%d</b> year%s of %s have a solid annual median here. Too short to fit a trend: phenology shifts need about %d or more years before a slope means anything.%s",
-        v$ny, if (v$ny == 1) "" else "s", noun, TREND_MIN_YEARS, left_txt(v$n_left_out)))))
-    if (identical(v$verdict, "none")) return(insight_banner("dash-circle", tone = "navy",
-      HTML(sprintf("Across <b>%d</b> annual medians, the monitored-species %s summary shows <b>no detectable linear shift</b> (%.1f days/yr, 95%% interval %.1f to %.1f, spans zero).%s The roster and species mix can change among years.",
-        v$ny, noun, v$slope, v$lo, v$hi, left_txt(v$n_left_out)))))
-    if (identical(v$verdict, "depends") && identical(v$reason, "species")) return(insight_banner("question-circle", tone = "navy",
-      HTML(sprintf("The direction here is not confirmed within species. The monitored-species %s summary changes %.1f days/yr (95%% interval %.1f to %.1f across <b>%d</b> annual medians), but the species watched changed from year to year. %s, so no direction is claimed.%s",
-        noun, v$slope, v$lo, v$hi, v$ny,
-        # fit C is a gate, not an estimate (it under-reads a shared trend), so its slope is not printed
-        if (!is.finite(v$slope_within)) "Too few species have two solid years to compare each with its own other years"
-        else if (v$lo_within > 0 || v$hi_within < 0) "With each species compared only with its own other years, the change points the other way"
-        else "With each species compared only with its own other years, the change cannot be told from zero",
-        left_txt(v$n_left_out)))))
-    if (identical(v$verdict, "depends")) return(insight_banner("question-circle", tone = "navy",
-      HTML(sprintf("The direction here depends on how the left-out points are treated. Without them the monitored-species %s summary changes %.1f days/yr (95%% interval %.1f to %.1f across <b>%d</b> annual medians); with every point as recorded the fit does not agree, so no direction is claimed.%s",
-        noun, v$slope, v$lo, v$hi, v$ny, left_txt(v$n_left_out)))))
     up <- identical(v$verdict, "up")
     dir <- if (lf) (if (up) "longer" else "shorter") else (if (up) "later" else "earlier")
+    txt <- htmltools::htmlEscape(trend_sentence(v, noun, dir))
+    if (identical(v$verdict, "too_short")) return(insight_banner("hourglass-split", tone = "navy",
+      HTML(paste0(txt, left_txt(v$n_left_out)))))
+    if (v$verdict %in% c("none", "depends")) return(insight_banner(
+      if (identical(v$verdict, "none")) "dash-circle" else "question-circle", tone = "navy",
+      HTML(paste0(txt, left_txt(v$n_left_out)))))
     good <- if (lf) up else !up
     insight_banner(if (up) "arrow-up-right" else "arrow-down-right", tone = if (good) "pine" else "gold",
-      HTML(sprintf("Across <b>%d</b> annual medians, the monitored-species %s summary changed <b>%.1f days/year %s</b> (95%% interval %.1f to %.1f).%s %s",
-        v$ny, if (lf) "leaf-active" else "green-up", abs(v$slope), dir, v$lo, v$hi, left_txt(v$n_left_out), caveat)))
+      HTML(paste0(txt, left_txt(v$n_left_out), " ", caveat)))
   })
 
   # Onset Lab coverage note — when green-up is scored for few plants, the X axis
@@ -1322,7 +1313,8 @@ server <- function(input, output, session) {
       pal <- leaflet::colorNumeric("YlGn", domain = dom, na.color = "#c4c0b2")
       rim <- if (is_dark()) "#16261d" else "#ffffff"; muted <- if (is_dark()) "#9fb0c4" else "#8a988f"
       d$hov <- paste0("<b>", d$site, " · ", htmltools::htmlEscape(d$name), "</b><br>lat ", sprintf("%.1f", d$lat), "°N · ",
-        vapply(seq_len(nrow(d)), function(i) leaf_label(d$la[i], if (d$lb[i]) "lower_bound" else "point"), ""),
+        vapply(seq_len(nrow(d)), function(i) leaf_label(d$la[i], if (d$lb[i]) "lower_bound" else "point",
+                                                         if ("leaf_active_min" %in% names(d)) suppressWarnings(as.numeric(d$leaf_active_min[i])) else NA_real_) %||% "", ""),
         " a year (", d$n_species, " species)",
         ifelse(d$lb, "<br>open marker: spans run into the year's first or last visit; left out of the slope", ""))
       p <- plotly::plot_ly(d, x=~lat, y=~la, type="scatter", mode="markers", text=~hov,

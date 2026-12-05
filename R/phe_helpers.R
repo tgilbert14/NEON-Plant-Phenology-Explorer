@@ -379,14 +379,15 @@ greenup_onsets <- function(obs) {
     else tibble::tibble(growthForm = character(), n = integer(), carry = numeric())
   ph <- ph[is.finite(ph$onset_doy), , drop = FALSE]
   collapse <- function(o, src) {
-    if (!nrow(o)) return(ek)
+    if (!nrow(o)) return(dplyr::mutate(ek, greenup_phase = character()))
     o %>% dplyr::group_by(.data$individualID, .data$year) %>%
       dplyr::summarise(greenup = min(.data$onset_doy),
                        # the bracket comes from the same phase row as the value
                        greenup_lo = .data$onset_lo[which.min(.data$onset_doy)],
                        greenup_hi = .data$onset_hi[which.min(.data$onset_doy)],
                        left_censored = .data$left_censored[which.min(.data$onset_doy)],
-                       carryover = .data$carryover[which.min(.data$onset_doy)], .groups = "drop") %>%
+                       carryover = .data$carryover[which.min(.data$onset_doy)],
+                       greenup_phase = .data$phenophaseName[which.min(.data$onset_doy)], .groups = "drop") %>%
       dplyr::mutate(greenup_source = src)
   }
   bud <- collapse(ph[ph$phenophaseName %in% GREENUP, , drop = FALSE], "bud-break")
@@ -404,9 +405,52 @@ greenup_onsets <- function(obs) {
                                                      carry_tab$carry >= CARRY_FORM_SHARE], autumn_forms), method = "radix")
   out <- out[!out$growthForm %in% c(autumn_forms, carry_forms), setdiff(names(out), "growthForm"), drop = FALSE]
   out <- out[order(out$individualID, out$year, method = "radix"), , drop = FALSE]
+  # section 3b: the phase that set the value went unrecorded before its first 'yes'
+  out$greenup_phase_gap <- greenup_phase_gap(obs, out$individualID, out$year, out$greenup_phase, out$greenup_hi)
+  out$greenup_phase <- NULL
   attr(out, "autumn_forms") <- autumn_forms
   attr(out, "carry_forms") <- carry_forms
-  if (!nrow(out)) return(structure(ek, autumn_forms = autumn_forms, carry_forms = carry_forms))
+  if (!nrow(out)) return(structure(dplyr::mutate(ek, greenup_phase_gap = logical()),
+                                   autumn_forms = autumn_forms, carry_forms = carry_forms))
+  out
+}
+
+# Phase not recorded before the onset (scripts/headline_rules.md section 3b). Some
+# visits scored a plant for other phenophases but carry no row at all for its
+# green-up phase; when that hole falls before the phase's first 'yes', the spring
+# flush can sit inside it and a later flush is read as the first (JORN 2021). Per
+# plant-year with a green-up from phase P and bracket top hi: A = the plant's
+# 'yes'/'no' row days that year (any phenophase), R = its row days for P (any
+# status: 'uncertain' or no status counts as recorded). For each u in A before hi and not in R,
+# the R days around it (the earlier one, else min(A); the later one) are more than
+# PHASE_GAP_DAYS apart -> TRUE. Day numbers are the rows' dayOfYear. The flagged
+# plant-year keeps its values but is left out of every summary (individual,
+# site, species x site, trend); sections 4 and 5 still read it.
+PHASE_GAP_DAYS <- 31
+# the phase-gap flag of a plant-year table, FALSE where the table has no such column
+gap_flag <- function(k) if ("greenup_phase_gap" %in% names(k)) k$greenup_phase_gap %in% TRUE else rep(FALSE, nrow(k))
+greenup_phase_gap <- function(obs, ids, years, phases, his, max_gap = PHASE_GAP_DAYS) {
+  out <- rep(NA, length(ids))
+  if (!length(ids)) return(logical(0))
+  py <- paste(ids, years, sep = "\r")
+  d <- obs[is.finite(obs$dayOfYear) & is.finite(obs$year) &
+             paste(obs$individualID, obs$year, sep = "\r") %in% py, , drop = FALSE]
+  if (!nrow(d)) return(out)
+  key <- paste(d$individualID, d$year, sep = "\r")
+  sc <- d$status %in% c("yes", "no")
+  a_by <- split(d$dayOfYear[sc], key[sc])
+  r_by <- split(d$dayOfYear, paste(key, as.character(d$phenophaseName), sep = "\r"))
+  for (i in seq_along(ids)) {
+    hi <- his[i]
+    if (!is.finite(hi) || is.na(phases[i])) next
+    a <- unique(a_by[[py[i]]]); r <- sort(unique(r_by[[paste(py[i], phases[i], sep = "\r")]]))
+    u <- a[a < hi & !(a %in% r)]
+    if (!length(u)) { out[i] <- FALSE; next }
+    j <- findInterval(u, r)
+    prev <- ifelse(j > 0L, r[pmax(j, 1L)], min(a))
+    nxt <- r[j + 1L]
+    out[i] <- any(nxt - prev > max_gap, na.rm = TRUE)
+  }
   out
 }
 
@@ -429,6 +473,15 @@ leaf_run_span <- function(doy, yes) {
   }
   total
 }
+# The span the visits prove (scripts/headline_rules.md section 7): each run counts
+# from its first to its last 'yes' day, summed; the gaps between a 'no' and a 'yes'
+# add nothing. leaf_active_min <= leaf_active <= leaf_active_hi.
+leaf_run_min <- function(doy, yes) {
+  if (!any(yes)) return(NA_real_)
+  r <- rle(yes); ends <- cumsum(r$lengths); starts <- ends - r$lengths + 1L
+  k <- which(r$values)
+  as.numeric(sum(doy[ends[k]] - doy[starts[k]]))
+}
 # Year-boundary bridge (scripts/headline_rules.md section 7). A run that touches the year's first
 # or last Leaves visit is censored there unless a visit across the new year closes
 # it: the plant's last Leaves visit of the previous year (or first of the next) at
@@ -436,14 +489,15 @@ leaf_run_span <- function(doy, yes) {
 # A 'yes' across the boundary moves the run's edge to the boundary itself (day 1,
 # or day ylen + 1); a 'no' moves it to the midpoint, clamped to the boundary. With
 # no such visit the edge is flagged (leaf_edge_start, leaf_edge_end) and
-# leaf_active_hi adds the unwatched days between the edge and the boundary: the
-# longest span the visits allow, so leaf_active is then a lower bound. Every year's
+# leaf_active_hi adds the unwatched days between the edge and the boundary (gaps
+# inside the year stay at their midpoints), so leaf_active is then a lower bound;
+# leaf_active_min is the span the visits prove (leaf_run_min). Every year's
 # visits feed the bridge (a year with no 'yes', supported or not), so callers pass
 # all years and filter afterwards. Within-year runs are exactly leaf_run_span().
 leaf_spans <- function(obs) {
   ek <- tibble::tibble(individualID = character(), year = integer(), leaf_active = numeric(),
                        leaf_weeks = integer(), leaf_off = numeric(), leaf_edge_start = logical(),
-                       leaf_edge_end = logical(), leaf_active_hi = numeric())
+                       leaf_edge_end = logical(), leaf_active_hi = numeric(), leaf_active_min = numeric())
   d <- obs[obs$phenophaseName == "Leaves" & obs$status %in% c("yes", "no") & is.finite(obs$dayOfYear),
            c("individualID", "year", "dayOfYear", "status"), drop = FALSE]
   if (!nrow(d)) return(ek)
@@ -457,6 +511,7 @@ leaf_spans <- function(obs) {
                      .groups = "drop")
   out <- v %>% dplyr::group_by(.data$individualID, .data$year) %>%
     dplyr::summarise(leaf_active = leaf_run_span(.data$dayOfYear, .data$yes),
+                     leaf_active_min = leaf_run_min(.data$dayOfYear, .data$yes),
                      leaf_weeks = dplyr::n_distinct(doy_week(.data$dayOfYear[.data$yes])) * 7L,
                      leaf_off = if (any(.data$yes)) as.numeric(max(.data$dayOfYear[.data$yes])) else NA_real_,
                      .groups = "drop")
@@ -486,6 +541,9 @@ leaf_spans <- function(obs) {
   out$leaf_edge_end <- out$last_yes & !near_e
   out$leaf_active_hi <- out$leaf_active + (out$first_day - 1) * out$leaf_edge_start +
     (yl + 1 - out$last_day) * out$leaf_edge_end
+  # the proven span: only a 'yes' across the boundary moves an edge (section 7)
+  out$leaf_active_min <- out$leaf_active_min + ifelse(near_s & out$p_yes %in% TRUE, out$first_day - 1, 0) +
+    ifelse(near_e & out$q_yes %in% TRUE, yl + 1 - out$last_day, 0)
   out[, names(ek), drop = FALSE]
 }
 
@@ -495,10 +553,15 @@ key_onsets <- function(obs, support = NULL) {
   guo <- greenup_onsets(obs)
   gu <- if (!is.null(guo) && nrow(guo)) guo else
     dplyr::mutate(ek, greenup = numeric(), greenup_lo = numeric(), greenup_hi = numeric(),
-                  left_censored = logical(), carryover = logical(), greenup_source = character())
+                  left_censored = logical(), carryover = logical(), greenup_source = character(),
+                  greenup_phase_gap = logical())
   flo <- onset(obs, "Open flowers")
-  fl <- if (!is.null(flo) && nrow(flo)) flo %>% dplyr::transmute(individualID, year, flower = .data$onset_doy)
-        else dplyr::mutate(ek, flower = numeric())
+  # flower_left_censored (scripts/headline_rules.md section 12): 'Open flowers' was
+  # already 'yes' at the plant's first scored visit of that phase in the year; no
+  # year-boundary check, so a plant in flower across the new year is TRUE
+  fl <- if (!is.null(flo) && nrow(flo)) flo %>% dplyr::transmute(individualID, year, flower = .data$onset_doy,
+                                                                 flower_left_censored = .data$left_censored)
+        else dplyr::mutate(ek, flower = numeric(), flower_left_censored = logical())
   la <- leaf_spans(obs)
   out <- Reduce(function(a,b) dplyr::full_join(a,b,by=c("individualID","year")), list(gu, fl, la))
   if (is.null(out) || !nrow(out)) return(NULL)
@@ -534,31 +597,42 @@ greenup_coverage <- function(ind_s) {
 individual_summary <- function(obs, inds) {
   ko <- key_onsets(obs); if (is.null(ko) || !nrow(ko)) return(NULL)
   med <- function(x) { v <- suppressWarnings(stats::median(x, na.rm = TRUE)); if (is.finite(v)) round(v) else NA_real_ }
+  # the green-up rows of section 6 for this plant: supported, a green-up, and no
+  # phase gap (section 3b); a phase-gap year keeps its value in key_onsets only
+  ko$gu_ok <- is.finite(ko$greenup) & ko$greenup_supported & !gap_flag(ko)
+  ko$fl_ok <- is.finite(ko$flower) & ko$greenup_supported
   agg <- ko %>% dplyr::group_by(.data$individualID) %>%
     # COUNT columns come FIRST. Inside one summarise(), once `greenup` is reassigned
     # to its scalar median, a later `.data$greenup` is that scalar (is.finite -> 0/1),
     # so every *_n_years used to read 0 or 1 in every bundle. Keep the counts above
     # the reassignments (same rule as gu_share in plot_summary_phe). Onset metrics
     # use the green-up support flag, leaf metrics the leaf flag.
-    dplyr::summarise(greenup_n_years     = sum(is.finite(.data$greenup) & .data$greenup_supported),
-                     flower_n_years      = sum(is.finite(.data$flower) & .data$greenup_supported),
+    dplyr::summarise(greenup_n_years     = sum(.data$gu_ok),
+                     flower_n_years      = sum(.data$fl_ok),
                      leaf_active_n_years = sum(is.finite(.data$leaf_active) & .data$leaf_supported),
                      # supported years with ANY key metric (leaf-only evergreens are not 0)
                      n_years = dplyr::n_distinct(.data$year[
-                       (.data$greenup_supported & (is.finite(.data$greenup) | is.finite(.data$flower))) |
+                       .data$gu_ok | .data$fl_ok |
                        (.data$leaf_supported & (is.finite(.data$leaf_off) | is.finite(.data$leaf_active)))]),
-                     greenup_lc_years = sum(.data$left_censored %in% TRUE & is.finite(.data$greenup) & .data$greenup_supported),
+                     greenup_lc_years = sum(.data$left_censored %in% TRUE & .data$gu_ok),
+                     flower_lc_years = sum(.data$flower_left_censored %in% TRUE & .data$fl_ok),
                      # supported leaf years whose span touches an unbridged edge (a count,
                      # so it stays above the leaf_active reassignment)
                      leaf_edge_years = sum(is.finite(.data$leaf_active) & .data$leaf_supported &
                                              (.data$leaf_edge_start %in% TRUE | .data$leaf_edge_end %in% TRUE)),
-                     greenup_source = mode_chr(.data$greenup_source[is.finite(.data$greenup) & .data$greenup_supported]),
-                     greenup = med(.data$greenup[.data$greenup_supported]),
+                     greenup_source = mode_chr(.data$greenup_source[.data$gu_ok]),
+                     greenup = med(.data$greenup[.data$gu_ok]),
                      flower = med(.data$flower[.data$greenup_supported]),
                      leaf_off = med(.data$leaf_off[.data$leaf_supported]),
                      leaf_active_hi = med(.data$leaf_active_hi[.data$leaf_supported]),
+                     leaf_active_min = med(.data$leaf_active_min[.data$leaf_supported]),
                      leaf_active = med(.data$leaf_active[.data$leaf_supported]),
                      .groups="drop")
+  # section 12: the plant's green-up (flower) median has no lower bound when at
+  # least half its years were already 'yes' at the first visit ("day N or earlier");
+  # TRUE exactly when the plant's lo of section 6 is -Inf. NA without a median.
+  agg$greenup_upper_bound <- ifelse(is.na(agg$greenup), NA, 2 * agg$greenup_lc_years >= agg$greenup_n_years)
+  agg$flower_upper_bound <- ifelse(is.na(agg$flower), NA, 2 * agg$flower_lc_years >= agg$flower_n_years)
   # the median span is a lower bound when the visits allow a much longer one
   # (scripts/headline_rules.md section 8 applied to one plant)
   agg$leaf_active_lower_bound <- ifelse(is.na(agg$leaf_active), NA,
@@ -570,20 +644,22 @@ individual_summary <- function(obs, inds) {
   out <- dplyr::left_join(inds, agg, by = "individualID")
   out <- dplyr::left_join(out, watched, by = "individualID")
   for (cc in c("greenup_n_years", "flower_n_years", "leaf_active_n_years", "n_years", "greenup_lc_years",
-               "leaf_edge_years"))
+               "flower_lc_years", "leaf_edge_years"))
     out[[cc]][is.na(out[[cc]]) & !is.na(out$n_years_watched)] <- 0L
-  out[, c(names(inds), "greenup", "flower", "leaf_off", "leaf_active", "leaf_active_hi", "greenup_source",
-          "greenup_n_years", "flower_n_years", "leaf_active_n_years", "greenup_lc_years",
+  out[, c(names(inds), "greenup", "flower", "leaf_off", "leaf_active", "leaf_active_hi", "leaf_active_min",
+          "greenup_source", "greenup_n_years", "flower_n_years", "leaf_active_n_years", "greenup_lc_years",
+          "greenup_upper_bound", "flower_lc_years", "flower_upper_bound",
           "leaf_edge_years", "leaf_active_lower_bound", "n_years", "n_years_watched"), drop = FALSE]
 }
 
 # share of SUPPORTED plant-year green-up onsets that were left-censored (already
 # 'yes' at a first visit with no scored visit in the CARRYOVER_GAP before it).
 # Reported beside the bounds; censored onsets are never dropped (dropping them
-# biases the median late: SJER would move to November).
+# biases the median late: SJER would move to November). Phase-gap plant-years
+# (section 3b) are left out, like every other summary.
 greenup_lc_share <- function(ko) {
   if (is.null(ko) || !nrow(ko) || !all(c("greenup", "left_censored", "greenup_supported") %in% names(ko))) return(NA_real_)
-  k <- ko[ko$greenup_supported %in% TRUE & is.finite(ko$greenup), , drop = FALSE]
+  k <- ko[ko$greenup_supported %in% TRUE & is.finite(ko$greenup) & !gap_flag(ko), , drop = FALSE]
   if (!nrow(k)) return(NA_real_)
   round(mean(k$left_censored %in% TRUE), 3)
 }
@@ -646,32 +722,98 @@ greenup_bound_status <- function(lo, hi)
 # the median over species with at least SPECIES_MIN_PLANTS plants with a value.
 # lo and hi go through the same two medians, so lo <= value <= hi still holds and
 # the point / range / upper-bound states keep their rules.
+# Amended 2026-12-05 (iris): a species votes only when its rows span at least
+# SPECIES_MIN_YEARS calendar years (one season cannot be told from that year's
+# weather), and no single day is shown ("species_spread") where fewer than half
+# the voting species have their day within SPECIES_NEAR_DAYS of the site's day
+# (water-limited rosters mix winter grasses, spring shrubs and monsoon species).
 # ---------------------------------------------------------------------------
 SPECIES_MIN_PLANTS <- 3L
-# taxa: a data frame with individualID and scientificName (one row per plant; a
-# plant with no scientificName joins no species). Returns the greenup_bounds()
-# list plus n_species (species behind the value) and value_raw, the species-equal
-# median before the status rule withholds it (the yearly feed's anchor).
-greenup_bounds_species <- function(k, taxa, min_plants = SPECIES_MIN_PLANTS) {
-  none <- list(value = NA_real_, lo = NA_real_, hi = NA_real_, status = "none", n_plants = 0L,
-               n_species = 0L, value_raw = NA_real_)
+SPECIES_MIN_YEARS <- 2L
+SPECIES_NEAR_DAYS <- 30
+# below this many voting species a species_spread label names the full span
+# (sp_min to sp_max) instead of the middle half (q1 to q3)
+SPREAD_QUARTILE_MIN_SPECIES <- 8L
+# Stage two, one row per species: n = its plants in the rows, mid / lo / hi = the
+# medians of its plants' mid / lo / hi (lo rounded when finite), years = distinct
+# calendar years among its rows. k = section 6 rows (individualID, year, greenup,
+# greenup_lo, greenup_hi, left_censored; phase-gap plant-years are dropped here).
+greenup_species_table <- function(k, taxa) {
+  empty <- tibble::tibble(sp = character(), n = integer(), mid = numeric(), lo = numeric(), hi = numeric(),
+                          years = integer())
+  if (is.null(k) || !nrow(k)) return(empty)
+  k <- k[is.finite(k$greenup) & !gap_flag(k), , drop = FALSE]
   per <- greenup_plant_bounds(k)
-  if (!nrow(per)) return(none)
+  if (!nrow(per)) return(empty)
   per$sp <- as.character(taxa$scientificName[match(per$individualID, taxa$individualID)])
   per <- per[!is.na(per$sp) & nzchar(per$sp), , drop = FALSE]
-  if (!nrow(per)) return(none)
+  if (!nrow(per)) return(empty)
   sp <- per %>% dplyr::group_by(.data$sp) %>%
     dplyr::summarise(n = dplyr::n(), mid = round(stats::median(.data$mid)),
                      lo = stats::median(.data$lo), hi = round(stats::median(.data$hi)), .groups = "drop")
-  sp <- sp[sp$n >= min_plants, , drop = FALSE]
-  if (!nrow(sp)) return(none)
   sp$lo <- ifelse(is.finite(sp$lo), round(sp$lo), sp$lo)
-  value <- round(stats::median(sp$mid)); hi <- round(stats::median(sp$hi))
+  k_sp <- as.character(taxa$scientificName[match(k$individualID, taxa$individualID)])
+  yrs <- tapply(k$year, k_sp, function(y) length(unique(y)))
+  sp$years <- as.integer(yrs[sp$sp])
+  sp
+}
+# Stage three over the voting species: v, lo, hi as in section 6.
+greenup_site_medians <- function(sp) {
   lo <- stats::median(sp$lo); if (is.finite(lo)) lo <- round(lo)
-  status <- greenup_bound_status(lo, hi)
-  list(value = if (status %in% c("point", "range")) value else NA_real_,
-       lo = if (is.finite(lo)) lo else NA_real_, hi = hi, status = status,
-       n_plants = sum(sp$n), n_species = nrow(sp), value_raw = value)
+  list(v = round(stats::median(sp$mid)), lo = lo, hi = round(stats::median(sp$hi)))
+}
+# taxa: a data frame with individualID and scientificName (one row per plant; a
+# plant with no scientificName joins no species). Returns the greenup_bounds()
+# list plus n_species (voting species), n_species_short (voting species with
+# fewer than SUPPORT_MIN_YEARS years), value_raw (v, the species-equal median
+# before the status rule withholds it; the yearly feed's anchor), the spread of the
+# species' days (q1, q3, sp_min, sp_max, near) and voters (their names).
+greenup_bounds_species <- function(k, taxa, min_plants = SPECIES_MIN_PLANTS, min_years = SPECIES_MIN_YEARS) {
+  none <- list(value = NA_real_, lo = NA_real_, hi = NA_real_, status = "none", n_plants = 0L,
+               n_species = 0L, n_species_short = 0L, value_raw = NA_real_, q1 = NA_real_, q3 = NA_real_,
+               sp_min = NA_real_, sp_max = NA_real_, near = NA_integer_, voters = character(0))
+  sp <- greenup_species_table(k, taxa)
+  sp <- sp[sp$n >= min_plants & !is.na(sp$years) & sp$years >= min_years, , drop = FALSE]
+  if (!nrow(sp)) return(none)
+  m <- greenup_site_medians(sp)
+  near <- sum(abs(sp$mid - m$v) <= SPECIES_NEAR_DAYS)
+  q <- round(stats::quantile(sp$mid, c(0.25, 0.75), type = 7, names = FALSE))
+  status <- if (2L * near < nrow(sp)) "species_spread" else greenup_bound_status(m$lo, m$hi)
+  shown <- status %in% c("point", "range")
+  list(value = if (shown) m$v else NA_real_, lo = if (shown) m$lo else NA_real_,
+       hi = if (shown || status == "upper_bound") m$hi else NA_real_, status = status,
+       n_plants = as.integer(sum(sp$n)), n_species = nrow(sp),
+       n_species_short = as.integer(sum(sp$years < SUPPORT_MIN_YEARS)), value_raw = m$v,
+       q1 = q[1], q3 = q[2], sp_min = min(sp$mid), sp_max = max(sp$mid), near = as.integer(near),
+       voters = sp$sp)
+}
+# Leave-one-out green-up anchors (scripts/headline_rules.md section 8c). The
+# voting species stay those of the full rows; in a refit a voter still needs
+# min_plants plants in the remaining rows (the year floor is not re-applied), and
+# a refit with no species left is skipped. The anchor is the refit's v, or its hi
+# when the site's status is upper_bound. Returns loyo_lo / loyo_hi (one calendar
+# year removed, over each year in which a voter has a row; NA with fewer than 2) and
+# loso_lo / loso_hi (one voter removed; NA with fewer than 2 voters).
+greenup_leave_one_out <- function(k, taxa, voters, upper = FALSE, min_plants = SPECIES_MIN_PLANTS) {
+  na <- list(loyo_lo = NA_real_, loyo_hi = NA_real_, loso_lo = NA_real_, loso_hi = NA_real_)
+  if (is.null(k) || !nrow(k) || !length(voters)) return(na)
+  k <- k[is.finite(k$greenup) & !gap_flag(k), , drop = FALSE]
+  anchor <- function(kk, keep) {
+    sp <- greenup_species_table(kk, taxa)
+    sp <- sp[sp$sp %in% keep & sp$n >= min_plants, , drop = FALSE]
+    if (!nrow(sp)) return(NA_real_)
+    m <- greenup_site_medians(sp)
+    if (upper) m$hi else m$v
+  }
+  span <- function(x) { x <- x[is.finite(x)]; if (length(x)) range(x) else c(NA_real_, NA_real_) }
+  # years in which a voting species has a row (rule sheet clarification e172f07)
+  k_sp <- as.character(taxa$scientificName[match(k$individualID, taxa$individualID)])
+  yrs <- sort(unique(k$year[k_sp %in% voters]))
+  yo <- if (length(yrs) >= 2L) span(vapply(yrs, function(y) anchor(k[k$year != y, , drop = FALSE], voters), 0))
+        else c(NA_real_, NA_real_)
+  so <- if (length(voters) >= 2L) span(vapply(voters, function(s) anchor(k, setdiff(voters, s)), 0))
+        else c(NA_real_, NA_real_)
+  list(loyo_lo = yo[1], loyo_hi = yo[2], loso_lo = so[1], loso_hi = so[2])
 }
 # One plant per row with its scientificName, from obs (constant per plant in the
 # committed bundles).
@@ -775,13 +917,26 @@ visit_interval_phrase <- function(per) {
 }
 # plain-words headline for a green-up summary (value, lo, hi, status from
 # greenup_bounds(), plus "short_record"): a point names the value, a range its
-# visit bracket, an upper bound the median first 'yes'. The app adds the month
-# and the explanation around it.
-greenup_label <- function(value, lo, hi, status, n_seasons = NA_integer_) {
+# visit bracket, an upper bound the median first 'yes'. species_spread (section 6)
+# names where the voting species' days lie: the middle half (q1 to q3), or with
+# fewer than SPREAD_QUARTILE_MIN_SPECIES species all of them (sp_min to sp_max);
+# NA when those arguments are not given. The app adds the month and the
+# explanation around it.
+greenup_label <- function(value, lo, hi, status, n_seasons = NA_integer_, q1 = NA_real_, q3 = NA_real_,
+                          n_species = NA_integer_, sp_min = NA_real_, sp_max = NA_real_) {
   switch(as.character(status %||% "none"),
     point = sprintf("day %d", as.integer(round(value))),
     range = sprintf("day %d to %d", as.integer(round(lo)), as.integer(round(hi))),
     upper_bound = sprintf("day %d or earlier", as.integer(round(hi))),
+    species_spread = if (!is.finite(n_species)) NA_character_
+      else if (n_species >= SPREAD_QUARTILE_MIN_SPECIES) {
+        if (is.finite(q1) && is.finite(q3))
+          sprintf("no single day; half the species between day %d and day %d", as.integer(round(q1)), as.integer(round(q3)))
+        else NA_character_
+      } else if (is.finite(sp_min) && is.finite(sp_max))
+        sprintf("no single day; the %d species between day %d and day %d", as.integer(n_species),
+                as.integer(round(sp_min)), as.integer(round(sp_max)))
+      else NA_character_,
     short_record = if (is.finite(n_seasons)) sprintf("unavailable: %d season%s monitored, too few to check the schedule",
                                                      as.integer(n_seasons), if (n_seasons == 1) "" else "s")
                    else "unavailable: too few seasons monitored to check the schedule",
@@ -791,29 +946,51 @@ greenup_label <- function(value, lo, hi, status, n_seasons = NA_integer_) {
 # Two-stage leaf-active summary (scripts/headline_rules.md section 8). k = plant-year rows that are
 # leaf-supported with a finite leaf_active, carrying individualID, leaf_active,
 # leaf_active_hi, leaf_edge_start and leaf_edge_end. Per plant n = median span and
-# m = median longest-allowed span; value and hi are their medians across plants
+# m = median edge-filled span (leaf_active_hi); value and hi are their medians across plants
 # (value equals the median of individual_summary's leaf_active). "lower_bound"
 # when hi - value >= BOUND_POINT_TOL (unbridged edges could hide that many more
 # days), else "point"; "none" with no rows. edge_share = share of the rows with an
 # unbridged edge (NA with no rows).
+#
+# min (section 8, amended 2026-12-05): the same two medians of leaf_active_min,
+# the span the visits prove; the "at least" label prints it, because the midpoint
+# value is not a bound (NA when k carries no leaf_active_min).
 leaf_bounds <- function(k) {
-  none <- list(value = NA_real_, hi = NA_real_, status = "none", edge_share = NA_real_, n_plants = 0L)
+  none <- list(value = NA_real_, hi = NA_real_, min = NA_real_, status = "none", edge_share = NA_real_, n_plants = 0L)
   if (is.null(k) || !nrow(k)) return(none)
   k <- k[is.finite(k$leaf_active), , drop = FALSE]
   if (!nrow(k)) return(none)
+  if (!"leaf_active_min" %in% names(k)) k$leaf_active_min <- NA_real_
   per <- k %>% dplyr::group_by(.data$individualID) %>%
     dplyr::summarise(n = round(stats::median(.data$leaf_active)),
-                     m = round(stats::median(.data$leaf_active_hi)), .groups = "drop")
-  value <- round(stats::median(per$n)); hi <- round(stats::median(per$m))
-  list(value = value, hi = hi, status = if (hi - value >= BOUND_POINT_TOL) "lower_bound" else "point",
+                     m = round(stats::median(.data$leaf_active_hi)),
+                     kk = round(stats::median(.data$leaf_active_min)), .groups = "drop")
+  value <- round(stats::median(per$n)); hi <- round(stats::median(per$m)); mn <- round(stats::median(per$kk))
+  list(value = value, hi = hi, min = mn, status = if (hi - value >= BOUND_POINT_TOL) "lower_bound" else "point",
        edge_share = round(mean(k$leaf_edge_start %in% TRUE | k$leaf_edge_end %in% TRUE), 3),
        n_plants = nrow(per))
 }
-# plain-words headline for a leaf-active summary
-leaf_label <- function(value, status) {
+# One-year-out leaf-active values (scripts/headline_rules.md section 8c): the
+# section 8 value with one calendar year's rows removed, over each year with a
+# row; NA with fewer than 2 such years.
+leaf_leave_one_out <- function(k) {
+  na <- list(loyo_lo = NA_real_, loyo_hi = NA_real_)
+  if (is.null(k) || !nrow(k)) return(na)
+  k <- k[is.finite(k$leaf_active), , drop = FALSE]
+  yrs <- sort(unique(k$year))
+  if (length(yrs) < 2L) return(na)
+  v <- vapply(yrs, function(y) leaf_bounds(k[k$year != y, , drop = FALSE])$value, 0)
+  v <- v[is.finite(v)]
+  if (!length(v)) return(na)
+  list(loyo_lo = min(v), loyo_hi = max(v))
+}
+# plain-words headline for a leaf-active summary: "N days" for a point; "at least
+# {min} days" for a lower bound, where min is the span the visits prove at that
+# level (leaf_active_min). A lower bound without a min reads NA, never the value.
+leaf_label <- function(value, status, min = NA_real_) {
   switch(as.character(status %||% "none"),
     point = sprintf("%d days", as.integer(round(value))),
-    lower_bound = sprintf("at least %d days", as.integer(round(value))),
+    lower_bound = if (is.finite(min)) sprintf("at least %d days", as.integer(round(min))) else NA_character_,
     NA_character_)
 }
 
@@ -859,10 +1036,15 @@ onset_trend <- function(obs) {
   if (!nrow(g)) return(NULL)
   g <- g[g$year %in% sup$year[sup$greenup_supported], , drop = FALSE]   # supported site-years only
   if (!nrow(g)) return(NULL)
+  # phase-gap plant-years (section 3b) are left out of the points
+  g <- g[!gap_flag(g), , drop = FALSE]
+  if (!nrow(g)) return(NULL)
   sci <- obs[!duplicated(obs$individualID), c("individualID", "scientificName"), drop = FALSE]
   o <- dplyr::left_join(g, sci, by = "individualID") %>%
     dplyr::transmute(individualID, scientificName, year, onset_doy = .data$greenup,
                      left_censored = .data$left_censored)
+  # a plant with no scientificName joins no species (section 9)
+  o <- o[!is.na(o$scientificName) & nzchar(as.character(o$scientificName)), , drop = FALSE]
   # lc_share = share of the species-year's plant-years left-censored; at
   # BOUND_SHARE or above the median has no lower bound (a hollow point)
   out <- o %>% dplyr::group_by(.data$scientificName, .data$year) %>%
@@ -896,11 +1078,16 @@ leaf_active_trend <- function(obs, support = NULL) {
   if (!nrow(la)) return(NULL)
   sci <- obs[!duplicated(obs$individualID), c("individualID", "scientificName"), drop = FALSE]
   la$scientificName <- sci$scientificName[match(la$individualID, sci$individualID)]
-  # onset_hi = median longest span the visits allow; the point is hollow when it
-  # exceeds onset by BOUND_POINT_TOL or more (trend_hollow)
+  # a plant with no scientificName joins no species (section 9)
+  la <- la[!is.na(la$scientificName) & nzchar(as.character(la$scientificName)), , drop = FALSE]
+  if (!nrow(la)) return(NULL)
+  # onset_hi = median edge-filled span (leaf_active_hi); the point is hollow when it
+  # exceeds onset by BOUND_POINT_TOL or more (trend_hollow); onset_min = median
+  # proven span (leaf_active_min), the number behind an "at least" point
   out <- la %>% dplyr::group_by(.data$scientificName, .data$year) %>%
     dplyr::summarise(onset = round(stats::median(.data$leaf_active)), n = dplyr::n_distinct(.data$individualID),
-                     onset_hi = round(stats::median(.data$leaf_active_hi)), .groups="drop") %>%
+                     onset_hi = round(stats::median(.data$leaf_active_hi)),
+                     onset_min = round(stats::median(.data$leaf_active_min)), .groups="drop") %>%
     dplyr::filter(.data$n >= 3)
   if (!nrow(out)) return(NULL)
   out
@@ -915,70 +1102,122 @@ trend_hollow <- function(tr) {
   if ("onset_hi" %in% names(tr)) { w <- tr$onset_hi - tr$onset; return(!is.na(w) & w >= BOUND_POINT_TOL) }
   rep(FALSE, nrow(tr))
 }
-# Trend verdict (scripts/headline_rules.md section 9). Fit A = lm(year median ~ year) over the solid
-# points only (the year median is the median of that year's solid species
-# points); fit B = the same over every point as recorded. Fewer than min_years
-# years with a solid point -> "too_short". A's 95% CI (slope -/+ qt(0.975, ny - 2)
-# x se) spanning zero -> "none". A and B both excluding zero on the same side ->
-# "up" (positive slope: later green-up or a longer leaf season) or "down",
-# reported from A. A excluding zero while B does not, or points the other way ->
-# "depends" (the direction rests on the left-out points; reason "left_out").
-# Fit C holds the species list still: the solid points again, each species
-# centred on the mean of its own solid points (a species with one solid point
-# shows no change of its own and is left out), then lm(year median of the
-# centred points ~ year). The species behind a year median change from year to
-# year (NEON widened the rosters about 2021), so fit A can move when no species
-# did. A direction is claimed only when C also excludes zero on A's side;
-# otherwise, or when C cannot be fitted, "depends" with reason "species" (the
-# direction is not confirmed within species; C spanning zero can also be low
-# power). C is a gate, not an estimate: it centres on species but not on year,
-# so species that joined late pull its slope toward zero (hk measured a median
-# of 65% of an injected shared trend). It can withhold a real direction and
-# never invents one, and no caller prints slope_within.
-# n_left_out = hollow points; site_yr = fit A's year medians.
-trend_verdict <- function(tr, hollow = trend_hollow(tr), min_years = TREND_MIN_YEARS) {
-  yr_med <- function(d) {
-    if (!nrow(d)) return(tibble::tibble(year = integer(), onset = numeric()))
-    d %>% dplyr::group_by(.data$year) %>%
-      dplyr::summarise(onset = stats::median(.data$onset), .groups = "drop")
+# Trend verdict (scripts/headline_rules.md section 9, fit W; replaced 2026-12-05
+# by hk). The species behind a year median change from year to year, so a line
+# through year medians can move when no species did. Fit W puts a year effect and
+# a species effect on every solid point (least squares, unweighted), then draws a
+# line through the year effects; its interval adds the noise in each year effect
+# (s2 x V) to the year-to-year scatter about the line (t2). Adding d days a year to
+# every point moves W's slope by exactly d.
+#   W:            the solid points; species with 2 or more solid points; the
+#                 largest group of linked years (two years are linked when a kept
+#                 species has a point in both; tie: the group holding the latest
+#                 year). Cannot be fitted with fewer than 3 years.
+#   W_all:        the same fit on every point as recorded.
+#   one-year-out: the same fit on the solid points without each of W's years.
+# Verdict: fewer than min_years years, or W not fitted -> "too_short" (no slope).
+# W's interval spans zero -> "none". W excludes zero and W_all does not on the
+# same side -> "depends", reason "left_out". Otherwise any one-year-out fit that
+# does not exclude zero on W's side -> "depends", reason "one_year" (a judgment:
+# a direction stated from 6 to 8 years overstates a true 1 day a year shift about
+# fourfold). Otherwise "up" (later green-up, or more leaf-active days) or "down".
+# one_year_check = FALSE drops that last check (the gate's sensitivity table only).
+trend_fit_w <- function(sp, year, onset) {
+  out <- list(slope = NA_real_, lo = NA_real_, hi = NA_real_, ny = 0L, n_species = 0L, n_points = 0L,
+              species_min = NA_integer_, species_max = NA_integer_, years = integer(0), year_effect = numeric(0))
+  sp <- as.character(sp); year <- as.integer(year); onset <- as.numeric(onset)
+  keep <- !is.na(sp) & is.finite(year) & is.finite(onset)
+  sp <- sp[keep]; year <- year[keep]; onset <- onset[keep]
+  keep <- stats::ave(rep(1L, length(sp)), sp, FUN = sum) >= 2L
+  sp <- sp[keep]; year <- year[keep]; onset <- onset[keep]
+  if (!length(sp)) return(out)
+  # linked years: union every kept species' years into one group label
+  yrs <- sort(unique(year)); lab <- stats::setNames(seq_along(yrs), yrs)
+  repeat {
+    changed <- FALSE
+    for (s in unique(sp)) {
+      ys <- as.character(unique(year[sp == s])); m <- min(lab[ys])
+      if (any(lab[ys] != m)) { lab[lab %in% lab[ys]] <- m; changed <- TRUE }
+    }
+    if (!changed) break
   }
-  fit <- function(sy) {
-    na <- list(slope = NA_real_, lo = NA_real_, hi = NA_real_)
-    if (nrow(sy) < 3L || diff(range(sy$year)) == 0) return(na)
-    co <- summary(stats::lm(onset ~ year, data = sy))$coefficients
-    if (nrow(co) < 2L || !is.finite(co[2, 2])) return(na)
-    tc <- stats::qt(0.975, df = nrow(sy) - 2L)
-    list(slope = co[2, 1], lo = co[2, 1] - tc * co[2, 2], hi = co[2, 1] + tc * co[2, 2])
-  }
-  if (is.null(tr) || !nrow(tr))
-    return(list(verdict = "too_short", reason = NA_character_, slope = NA_real_, lo = NA_real_, hi = NA_real_,
-                slope_all = NA_real_, lo_all = NA_real_, hi_all = NA_real_,
-                slope_within = NA_real_, lo_within = NA_real_, hi_within = NA_real_, ny = 0L, ny_all = 0L,
-                n_points = 0L, n_left_out = 0L, site_yr = tibble::tibble(year = integer(), onset = numeric())))
+  size <- table(lab); best <- names(size)[size == max(size)]
+  if (length(best) > 1L)
+    best <- best[which.max(vapply(best, function(g) max(as.integer(names(lab)[lab == as.integer(g)])), 0L))]
+  in_group <- year %in% as.integer(names(lab)[lab == as.integer(best)])
+  sp <- sp[in_group]; year <- year[in_group]; onset <- onset[in_group]
+  yrs <- sort(unique(year)); sps <- sort(unique(sp), method = "radix")
+  Y <- length(yrs); S <- length(sps); N <- length(onset); spare <- N - Y - S + 1L
+  per_year <- as.integer(table(year))
+  out$ny <- Y; out$n_species <- S; out$n_points <- N; out$years <- yrs
+  out$species_min <- min(per_year); out$species_max <- max(per_year)
+  if (Y < 3L || spare < 0L) return(out)
+  X <- cbind(outer(year, yrs, "==") * 1, if (S > 1L) outer(sp, sps[-1L], "==") * 1)
+  XtXi <- solve(crossprod(X)); beta <- drop(XtXi %*% crossprod(X, onset))
+  g <- beta[seq_len(Y)]; V <- XtXi[seq_len(Y), seq_len(Y), drop = FALSE]
+  s2 <- if (spare > 0L) sum((onset - drop(X %*% beta))^2) / spare else 0
+  x <- yrs - mean(yrs); Sxx <- sum(x^2); slope <- sum(x * g) / Sxx
+  Q <- sum((g - mean(g) - slope * x)^2)
+  C <- diag(Y) - 1 / Y - outer(x, x) / Sxx
+  t2 <- max(0, (Q - s2 * sum(diag(C %*% V %*% C))) / (Y - 2))
+  se <- sqrt(s2 * drop(crossprod(x, V %*% x)) / Sxx^2 + t2 / Sxx)
+  tq <- stats::qt(0.975, if (spare > 0L) min(Y - 2L, spare) else Y - 2L)
+  out$slope <- slope; out$lo <- slope - tq * se; out$hi <- slope + tq * se; out$year_effect <- g
+  out
+}
+trend_verdict <- function(tr, hollow = trend_hollow(tr), min_years = TREND_MIN_YEARS, one_year_check = TRUE) {
+  res <- list(verdict = "too_short", reason = NA_character_, slope = NA_real_, lo = NA_real_, hi = NA_real_,
+              slope_all = NA_real_, lo_all = NA_real_, hi_all = NA_real_, ny = 0L, n_species = 0L, n_points = 0L,
+              species_min = NA_integer_, species_max = NA_integer_, n_left_out = 0L, loyo_same = 0L, loyo_n = 0L)
+  if (is.null(tr) || !nrow(tr)) return(res)
   hollow <- hollow %in% TRUE
-  solid <- tr[!hollow, , drop = FALSE]
-  site_yr <- yr_med(solid); all_yr <- yr_med(tr)
-  a <- fit(site_yr); b <- fit(all_yr)
-  # fit C: within-species change only (see the header)
-  cen <- solid[0, , drop = FALSE]
-  if (nrow(solid) && "scientificName" %in% names(solid)) {
-    sp <- as.character(solid$scientificName)
-    cen <- solid[stats::ave(rep(1L, nrow(solid)), sp, FUN = sum) >= 2L, , drop = FALSE]
-    if (nrow(cen)) cen$onset <- cen$onset - stats::ave(cen$onset, as.character(cen$scientificName))
-  }
-  w <- fit(yr_med(cen))
-  side <- function(f) if (!is.finite(f$lo)) 0L else if (f$lo > 0) 1L else if (f$hi < 0) -1L else 0L
-  sa <- side(a); sb <- side(b); sw <- side(w)
-  verdict <- if (nrow(site_yr) < min_years) "too_short" else if (sa == 0L) "none" else
-    if (sb != sa || sw != sa) "depends" else if (sa > 0L) "up" else "down"
-  reason <- if (verdict != "depends") NA_character_ else if (sb != sa) "left_out" else "species"
-  # a refused verdict carries no slope, so no caller can print one
-  if (verdict == "too_short") a <- b <- w <- list(slope = NA_real_, lo = NA_real_, hi = NA_real_)
-  list(verdict = verdict, reason = reason, slope = a$slope, lo = a$lo, hi = a$hi,
-       slope_all = b$slope, lo_all = b$lo, hi_all = b$hi,
-       slope_within = w$slope, lo_within = w$lo, hi_within = w$hi,
-       ny = nrow(site_yr), ny_all = nrow(all_yr), n_points = nrow(tr), n_left_out = sum(hollow),
-       site_yr = site_yr)
+  sp <- if ("scientificName" %in% names(tr)) as.character(tr$scientificName) else rep("all", nrow(tr))
+  side <- function(f) if (!is.finite(f$lo) || !is.finite(f$hi)) 0L else if (f$lo > 0) 1L else if (f$hi < 0) -1L else 0L
+  s <- !hollow
+  w <- trend_fit_w(sp[s], tr$year[s], tr$onset[s])
+  res$ny <- as.integer(w$ny); res$n_species <- as.integer(w$n_species); res$n_points <- as.integer(w$n_points)
+  res$species_min <- as.integer(w$species_min); res$species_max <- as.integer(w$species_max)
+  res$n_left_out <- as.integer(sum(hollow))
+  if (w$ny < min_years || !is.finite(w$slope)) return(res)
+  wa <- trend_fit_w(sp, tr$year, tr$onset)
+  sw <- side(w); sa <- side(wa)
+  one_out <- vapply(w$years, function(y) {
+    k <- s & tr$year != y
+    side(trend_fit_w(sp[k], tr$year[k], tr$onset[k])) }, 0L)
+  res$verdict <- if (sw == 0L) "none" else if (sa != sw) "depends" else
+    if (one_year_check && !all(one_out == sw)) "depends" else if (sw > 0L) "up" else "down"
+  res$reason <- if (res$verdict != "depends") NA_character_ else if (sa != sw) "left_out" else "one_year"
+  res$slope <- w$slope; res$lo <- w$lo; res$hi <- w$hi
+  res$slope_all <- wa$slope; res$lo_all <- wa$lo; res$hi_all <- wa$hi
+  # fits that exclude zero on W's side; 0 when W itself excludes zero on neither
+  res$loyo_same <- if (sw == 0L) 0L else as.integer(sum(one_out == sw)); res$loyo_n <- length(one_out)
+  res
+}
+# The trend sentence (draft wording; the reviewers sign it later). One template
+# per verdict, kept here so the banner (server.R) and the PDF (R/report_pdf.R)
+# print the same words; {noun} is the caller's phrase for the metric and {dir} its
+# word for the direction ("earlier" or "later" for green-up). Slopes print to 0.1
+# with round(x, 1) + 0, so "-0.0" never shows.
+TREND_SENTENCES <- c(
+  none = "Across {ny} years ({species_min} to {species_max} species a year), with each species compared with itself, {noun} shows no detectable shift ({slope} days/yr, 95% interval {lo} to {hi}).",
+  one_year = "Across {ny} years ({species_min} to {species_max} species a year), with each species compared with itself, {noun} changed {slope} days/yr (95% interval {lo} to {hi}), but the interval reaches zero when a single year is left out ({loyo_same} of {loyo_n} hold), so no direction is claimed.",
+  left_out = "The direction here depends on how the left-out points are treated. Without them the monitored-species {noun} summary changes {slope} days/yr (95% interval {lo} to {hi} across {ny} years); with every point as recorded the fit does not agree, so no direction is claimed.",
+  direction = "Across {ny} years ({species_min} to {species_max} species a year), with each species compared with itself, {noun} changed {abs_slope} days/yr {dir} (95% interval {lo} to {hi}).",
+  too_short = "Only {ny} years here can be compared within species; about {min_years} are needed.")
+trend_sentence <- function(v, noun, dir = NULL, min_years = TREND_MIN_YEARS) {
+  if (is.null(v) || is.null(v$verdict)) return(NA_character_)
+  key <- switch(v$verdict, none = "none", too_short = "too_short", up = , down = "direction",
+                depends = if (identical(v$reason, "left_out")) "left_out" else "one_year", NA_character_)
+  if (is.na(key)) return(NA_character_)
+  f1 <- function(x) if (is.finite(x)) sprintf("%.1f", round(x, 1) + 0) else "n/a"
+  int <- function(x) if (length(x) && is.finite(x)) as.character(as.integer(x)) else "n/a"
+  vals <- c(ny = int(v$ny), species_min = int(v$species_min), species_max = int(v$species_max),
+            noun = noun, slope = f1(v$slope), abs_slope = f1(abs(v$slope)), lo = f1(v$lo), hi = f1(v$hi),
+            loyo_same = int(v$loyo_same), loyo_n = int(v$loyo_n), dir = dir %||% "",
+            min_years = int(min_years))
+  out <- TREND_SENTENCES[[key]]
+  for (nm in names(vals)) out <- gsub(paste0("{", nm, "}"), vals[[nm]], out, fixed = TRUE)
+  out
 }
 
 # one individual's full phenophase record (the career timeline + card)
@@ -1128,14 +1367,21 @@ pheno_qc_flags <- function(hist, growth_form = NULL) {
   oc <- if (!is.null(oc)) oc[is.finite(oc$onset_doy), , drop = FALSE] else NULL
   per_year <- if (!is.null(oc) && nrow(oc)) oc %>% dplyr::group_by(.data$year) %>%
       dplyr::summarise(onset = min(.data$onset_doy), lc = .data$left_censored[which.min(.data$onset_doy)],
-                       carry = .data$carryover[which.min(.data$onset_doy)], .groups = "drop")
+                       carry = .data$carryover[which.min(.data$onset_doy)],
+                       hi = .data$onset_hi[which.min(.data$onset_doy)],
+                       phase = .data$phenophaseName[which.min(.data$onset_doy)], .groups = "drop")
     else NULL
+  # a year whose green-up phase went unrecorded before its first 'yes' (section
+  # 3b) is neither part of the plant's norm nor flagged as off it
+  if (!is.null(per_year) && nrow(per_year))
+    per_year$gap <- greenup_phase_gap(cbind(individualID = "plant", hist, stringsAsFactors = FALSE),
+                                      rep("plant", nrow(per_year)), per_year$year, per_year$phase, per_year$hi)
 
   # (2) green-up year-outlier: a year more than OUTLIER_DAYS from this plant's own
   # median, single-cycle forms only, over observed same-season onsets (a censored
   # or carried-over year is not a comparable onset).
   py <- if (!is.null(per_year) && single_cycle)
-    per_year[!(per_year$lc %in% TRUE) & !(per_year$carry %in% TRUE), , drop = FALSE] else NULL
+    per_year[!(per_year$lc %in% TRUE) & !(per_year$carry %in% TRUE) & !(per_year$gap %in% TRUE), , drop = FALSE] else NULL
   if (!is.null(py) && nrow(py) >= OUTLIER_MIN_YEARS) {
     med <- stats::median(py$onset); off <- py$onset - med
     i <- which.max(abs(off))
@@ -1191,6 +1437,7 @@ plot_summary_phe <- function(obs, inds, ind_s = NULL) {
   if (is.null(ind_s)) return(NULL)
   # a summary built before leaf_active_hi existed reads as unknown, not as a point
   if (!"leaf_active_hi" %in% names(ind_s)) ind_s$leaf_active_hi <- NA_real_
+  if (!"leaf_active_min" %in% names(ind_s)) ind_s$leaf_active_min <- NA_real_
   ind_s %>% dplyr::group_by(.data$plotID) %>%
     # gu_share MUST be computed BEFORE the `greenup =` redefine below: inside one
     # summarise(), once `greenup` is reassigned to the scalar median, `.data$greenup`
@@ -1208,6 +1455,8 @@ plot_summary_phe <- function(obs, inds, ind_s = NULL) {
                        la <- round(stats::median(.data$leaf_active, na.rm=TRUE))
                        if (is.finite(hi) && is.finite(la)) hi - la >= BOUND_POINT_TOL else NA },
                      leaf_active_hi = round(stats::median(.data$leaf_active_hi, na.rm=TRUE)),
+                     # the proven span behind an "at least" plot value (section 7)
+                     leaf_active_min = round(stats::median(.data$leaf_active_min, na.rm=TRUE)),
                      leaf_active = round(stats::median(.data$leaf_active, na.rm=TRUE)),
                      lat = stats::median(.data$lat, na.rm=TRUE), lng = stats::median(.data$lng, na.rm=TRUE), .groups="drop")
 }
@@ -1293,14 +1542,21 @@ site_phe_summary <- function(obs, inds, meta, ind_s = NULL) {
   # green-up bounds over supported plant-years, each species one vote
   # (greenup_bounds_species): value is the median over species of each species'
   # median per-plant green-up, hi and lo the same two medians of the first 'yes'
-  # and last 'no', and value lies between them. A site with too few seasons is
-  # short_record.
+  # and last 'no', and value lies between them. A species votes with 3 or more
+  # plants over 2 or more calendar years; "species_spread" when fewer than half
+  # the voters lie within SPECIES_NEAR_DAYS of the site's day. Phase-gap plant-
+  # years (section 3b) are left out. A site with too few seasons is short_record.
   taxa <- plant_taxa(obs)
-  ksup <- if (!is.null(ko)) ko[ko$greenup_supported %in% TRUE, , drop = FALSE] else NULL
+  ksup <- if (!is.null(ko)) ko[ko$greenup_supported %in% TRUE & is.finite(ko$greenup) &
+                                 !gap_flag(ko), , drop = FALSE] else NULL
   bnd <- greenup_bounds_species(ksup, taxa)
   short <- nrow(sup) > 0L && all(sup$greenup_reason == "short_record")
   if (short) bnd <- list(value = NA_real_, lo = NA_real_, hi = NA_real_, status = "short_record", n_plants = 0L,
-                         n_species = 0L, value_raw = NA_real_)
+                         n_species = 0L, n_species_short = 0L, value_raw = NA_real_, q1 = NA_real_, q3 = NA_real_,
+                         sp_min = NA_real_, sp_max = NA_real_, near = NA_integer_, voters = character(0))
+  # how far the headline moves with one year or one voting species left out
+  # (section 8c; NA for none and short_record)
+  gloo <- greenup_leave_one_out(ksup, taxa, bnd$voters, upper = identical(bnd$status, "upper_bound"))
   # the two rosters side by side (the same rule within each): species watched
   # before the roster change, and species added at or after it
   py <- plants_by_year(obs); change <- roster_change_year(obs, py)
@@ -1309,22 +1565,27 @@ site_phe_summary <- function(obs, inds, meta, ind_s = NULL) {
     if (short || is.na(change) || is.null(ksup)) return(list(label = NA_character_, n = 0L))
     b <- greenup_bounds_species(ksup[ksup$individualID %in% taxa$individualID[keep], , drop = FALSE], taxa)
     if (b$status == "none") return(list(label = NA_character_, n = 0L))
-    list(label = greenup_label(b$value, b$lo, b$hi, b$status), n = as.integer(b$n_species))
+    list(label = greenup_label(b$value, b$lo, b$hi, b$status, q1 = b$q1, q3 = b$q3, n_species = b$n_species,
+                               sp_min = b$sp_min, sp_max = b$sp_max), n = as.integer(b$n_species))
   }
   r1 <- roster_lab(taxa$scientificName %in% first_sp)
   r2 <- roster_lab(!is.na(taxa$scientificName) & !(taxa$scientificName %in% first_sp))
   # leaf-active summary over leaf-supported plant-years (value equals the median
-  # of ind_s$leaf_active); hi is the median longest span the visits allow. Only
+  # of ind_s$leaf_active); hi is the median edge-filled span (leaf_active_hi). Only
   # plants listed in inds count (scripts/headline_rules.md section 8): the site value has always
   # come from individual_summary(), which is built on inds, and an obs plant
   # missing from inds (DSNY 00653) must not move the value, hi or edge share.
   # Green-up stays on every plant in obs (section 6).
-  lb <- leaf_bounds(if (!is.null(ko) && "leaf_active_hi" %in% names(ko))
-                      ko[ko$leaf_supported %in% TRUE & is.finite(ko$leaf_active) &
-                           ko$individualID %in% inds$individualID, , drop = FALSE] else NULL)
-  if (short) lb <- list(value = NA_real_, hi = NA_real_, status = "short_record", edge_share = NA_real_, n_plants = 0L)
+  kleaf <- if (!is.null(ko) && "leaf_active_hi" %in% names(ko))
+    ko[ko$leaf_supported %in% TRUE & is.finite(ko$leaf_active) & ko$individualID %in% inds$individualID, , drop = FALSE]
+    else NULL
+  lb <- leaf_bounds(kleaf)
+  lloo <- leaf_leave_one_out(kleaf)
+  if (short) {
+    lb <- list(value = NA_real_, hi = NA_real_, min = NA_real_, status = "short_record", edge_share = NA_real_, n_plants = 0L)
+    lloo <- list(loyo_lo = NA_real_, loyo_hi = NA_real_)
+  }
   autumn <- attr(ko, "autumn_forms"); carry_f <- attr(ko, "carry_forms")
-  ksup <- if (!is.null(ko)) ko[ko$greenup_supported %in% TRUE & is.finite(ko$greenup), , drop = FALSE] else NULL
   tibble::tibble(
     site = meta$site, n_individuals = nrow(inds),
     n_species = dplyr::n_distinct(sp$scientificName[!is.na(sp$scientificName)]),
@@ -1337,6 +1598,17 @@ site_phe_summary <- function(obs, inds, meta, ind_s = NULL) {
     # species behind the green-up value, and the species-equal median before the
     # status rule withholds it (the yearly feed's anchor; NA for a short record)
     greenup_n_species = as.integer(bnd$n_species), greenup_species_raw = bnd$value_raw,
+    # section 6 counts and the spread of the voting species' days: plants of the
+    # voting species, voters resting on fewer than SUPPORT_MIN_YEARS years, the
+    # quartiles, range and the number within SPECIES_NEAR_DAYS of the site's day
+    greenup_n_plants = as.integer(bnd$n_plants), greenup_n_species_short = as.integer(bnd$n_species_short),
+    greenup_species_q1 = bnd$q1, greenup_species_q3 = bnd$q3,
+    greenup_species_min = bnd$sp_min, greenup_species_max = bnd$sp_max,
+    greenup_species_near = as.integer(bnd$near),
+    # section 8c: the lowest and highest anchor with one year, or one voting
+    # species, left out (they gate nothing)
+    greenup_loyo_lo = gloo$loyo_lo, greenup_loyo_hi = gloo$loyo_hi,
+    greenup_loso_lo = gloo$loso_lo, greenup_loso_hi = gloo$loso_hi,
     # the roster change (first year with more than ROSTER_CHANGE_MIN_SPECIES
     # species watched), plants watched in a typical year (median over years), and
     # the green-up of each roster under the same species-equal rule
@@ -1345,11 +1617,14 @@ site_phe_summary <- function(obs, inds, meta, ind_s = NULL) {
     greenup_first_roster = r1$label, greenup_first_n_species = r1$n,
     greenup_later_roster = r2$label, greenup_later_n_species = r2$n,
     median_leaf_active = lb$value,
-    # leaf_active_hi: the longest span the visits allow (unbridged edges filled to
-    # the year boundary); status lower_bound when it exceeds the value by
-    # BOUND_POINT_TOL or more; leaf_edge_share = share of the plant-years with an
-    # unbridged edge
+    # leaf_active_hi: the span with unbridged edges filled to the year boundary;
+    # status lower_bound when it exceeds the value by BOUND_POINT_TOL or more;
+    # leaf_edge_share = share of the plant-years with an unbridged edge
     leaf_active_hi = lb$hi, leaf_active_status = lb$status, leaf_edge_share = lb$edge_share,
+    # the span the visits prove (the "at least" number), the plants behind the
+    # value, and the value with one year left out (sections 8 and 8c)
+    leaf_active_min = lb$min, leaf_n_plants = as.integer(lb$n_plants),
+    leaf_loyo_lo = lloo$loyo_lo, leaf_loyo_hi = lloo$loyo_hi,
     # green-up COVERAGE share (fraction of plants with a green-up onset in a
     # supported year). Cacti, leafless and no-leaf-bud evergreens and autumn-
     # germinating forms have none, so this flags when median_greenup rests on a
@@ -1464,8 +1739,10 @@ site_species_onsets <- function(obs, inds, meta) {
     dplyr::summarise(fl = suppressWarnings(stats::median(.data$flower[.data$greenup_supported], na.rm = TRUE)),
                      la = suppressWarnings(stats::median(.data$leaf_active[.data$leaf_supported], na.rm = TRUE)),
                      la_hi = suppressWarnings(stats::median(.data$leaf_active_hi[.data$leaf_supported], na.rm = TRUE)),
+                     la_min = suppressWarnings(stats::median(.data$leaf_active_min[.data$leaf_supported], na.rm = TRUE)),
                      .groups = "drop")
-  ko <- ko[ko$greenup_supported %in% TRUE, , drop = FALSE]   # supported site-years only
+  # supported site-years only; phase-gap plant-years (section 3b) are left out
+  ko <- ko[ko$greenup_supported %in% TRUE & !gap_flag(ko), , drop = FALSE]
   d <- dplyr::left_join(ko, spmap, by = "individualID")
   d <- d[d$is_species %in% TRUE & !is.na(d$scientificName) & is.finite(d$greenup), , drop=FALSE]
   if (!nrow(d)) return(NULL)
@@ -1485,6 +1762,10 @@ site_species_onsets <- function(obs, inds, meta) {
                    # their supported plant-years with a finite leaf_active
                    leaf_active_hi = { pp <- per_plant[per_plant$individualID %in% g$individualID & is.finite(per_plant$la), ]
                                       if (nrow(pp)) round(stats::median(pp$la_hi)) else NA_real_ },
+                   # the proven span over the same plants (section 10)
+                   leaf_active_min = { pp <- per_plant[per_plant$individualID %in% g$individualID & is.finite(per_plant$la), ]
+                                       v <- pp$la_min[is.finite(pp$la_min)]
+                                       if (length(v)) round(stats::median(v)) else NA_real_ },
                    leaf_edge_share = { r <- ko_leaf[ko_leaf$individualID %in% g$individualID, , drop = FALSE]
                                        if (nrow(r)) round(mean(r$leaf_edge_start %in% TRUE | r$leaf_edge_end %in% TRUE), 3)
                                        else NA_real_ })

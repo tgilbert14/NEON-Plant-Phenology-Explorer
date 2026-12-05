@@ -3144,169 +3144,169 @@
   },
   "files": {
     "data-sample/demo.rds": {
-      "checksum": "788963a35f3408463166db15eaa975e3"
+      "checksum": "c9d9d9512b23bfa9a4d4d5684475142c"
     },
     "data/annual_signals.rds": {
-      "checksum": "f52a0475182b398c934b64f11214220a"
+      "checksum": "6a48d383542457fcec7fc8d470067df8"
     },
     "data/national_onsets.rds": {
-      "checksum": "207a3aaf6575547308097605ba6ff909"
+      "checksum": "d876c85e4a570f714db667ef8eee5703"
     },
     "data/search_index.rds": {
-      "checksum": "a1c50bd28ccdb31405674d43bdea74af"
+      "checksum": "cc568e8357c03f4531108470657c91b5"
     },
     "data/site_index.rds": {
-      "checksum": "0c89686f5e42fc0c786ef1d3997a4f44"
+      "checksum": "d9eb02ac7a7a78e26196b37d18472f45"
     },
     "data/sites/ABBY.rds": {
-      "checksum": "652a8dae06a6298f86e381fd40d00aee"
+      "checksum": "eb5d1fb9535b000d77d4d61ff6e0bcaf"
     },
     "data/sites/BARR.rds": {
-      "checksum": "983ea370b41cbd2b46a0792b50ec3a38"
+      "checksum": "28cf8b6c09f081021f9b0662dac6e329"
     },
     "data/sites/BART.rds": {
-      "checksum": "bf0cc5f466ec040cf8bb103f1795a20e"
+      "checksum": "1e6c3e30f3bed42d0f05630d4894d6f3"
     },
     "data/sites/BLAN.rds": {
-      "checksum": "39cf7f7cb082e0b8c4b58388d7fc851a"
+      "checksum": "269f2891bc138b5161f9766f729987cf"
     },
     "data/sites/BONA.rds": {
-      "checksum": "82727de0cbb5335e3ff447cc85160971"
+      "checksum": "a5ef89e771b0702020dcf66e45844656"
     },
     "data/sites/CLBJ.rds": {
-      "checksum": "256850a4095b2f893685e34c46fc06cb"
+      "checksum": "7c3e09ce7234ac843733db01fed21f51"
     },
     "data/sites/CPER.rds": {
-      "checksum": "4b28da6b6f7ac3c9d8eea47783c488c1"
+      "checksum": "3cedaf40069321320402355ce82c6521"
     },
     "data/sites/DCFS.rds": {
-      "checksum": "f4b647437ec7d2289d3fb394fb0f5cd5"
+      "checksum": "af16eba89f70b2d0e8b8e37d3fae4ef9"
     },
     "data/sites/DEJU.rds": {
-      "checksum": "f93fb832781470bd14ad24fac4afaf1b"
+      "checksum": "3d21afe23cb9c96b3df289f37a5d027c"
     },
     "data/sites/DELA.rds": {
-      "checksum": "5b90159fa3eb11279e8d2800ab58c0cb"
+      "checksum": "787f89701437bec0c1c77a920710bd34"
     },
     "data/sites/DSNY.rds": {
-      "checksum": "71ef3e6908c7f8810295fed783c7ced9"
+      "checksum": "83c1b85a40b997d48a35171039b12e27"
     },
     "data/sites/GRSM.rds": {
-      "checksum": "9f205e3fcecdb697501238cb2faa4e30"
+      "checksum": "179e6027dd87500c6f86404135d5faa1"
     },
     "data/sites/GUAN.rds": {
-      "checksum": "a53333e8c1ac79e5df9180d70247a71c"
+      "checksum": "716a069338fabfbe9e808c4eefbc3a71"
     },
     "data/sites/HARV.rds": {
-      "checksum": "c4c7352b64bddb028cbc4ed8606ba5ea"
+      "checksum": "d96c00b591aa288427a74998502f9e83"
     },
     "data/sites/HEAL.rds": {
-      "checksum": "93182586e60ea87226d98a3e15738446"
+      "checksum": "b44fd80c18378ba9cda92821608e0d80"
     },
     "data/sites/JERC.rds": {
-      "checksum": "ad07e3ef782d6f80e614e6add8f36b67"
+      "checksum": "c142db32d9eec15e0788963742690b0a"
     },
     "data/sites/JORN.rds": {
-      "checksum": "65eec44d2c4f15c8ecee809f2e974f39"
+      "checksum": "2b08e9a9c9068fbe2dc279a4ff3a9752"
     },
     "data/sites/KONA.rds": {
-      "checksum": "a2b0cf74e929e5c3cf5dcc8a97e0a308"
+      "checksum": "8ebe35ef6a4c947f524317e557fe6cb0"
     },
     "data/sites/KONZ.rds": {
-      "checksum": "0fdcba3e1222690d5c7f0c31798f86e7"
+      "checksum": "2555e66e5ece4c3dce38a64428d89d47"
     },
     "data/sites/LAJA.rds": {
-      "checksum": "3005dfdabf6416433964e75d0598cc61"
+      "checksum": "208213a9a487d9c019b8ec4441325096"
     },
     "data/sites/LENO.rds": {
-      "checksum": "f7b1c2bf2b5b1b33cd114ef84e3cc673"
+      "checksum": "4e29d310aa5174d34e5dc2d39dab324c"
     },
     "data/sites/MLBS.rds": {
-      "checksum": "524fd0aeb84e5857c1ea7a5d954f6c65"
+      "checksum": "a280ae813af22ec02b424d7e2c0fae3e"
     },
     "data/sites/MOAB.rds": {
-      "checksum": "678c1e9e9a140533f48172633d4fa841"
+      "checksum": "775145c952d4dfcf3be7c5f420c6f792"
     },
     "data/sites/NIWO.rds": {
-      "checksum": "3c2bbe200852da6f245db56a554ddabc"
+      "checksum": "5d1b71c4c092fc50a5a068ff53f98152"
     },
     "data/sites/NOGP.rds": {
-      "checksum": "a1f92c03840b6f2c279b36a77c0c021d"
+      "checksum": "d1be0e188968466c2bb88948e096cf61"
     },
     "data/sites/OAES.rds": {
-      "checksum": "12a03d867377d37186c7af02781f4a49"
+      "checksum": "427df04dc3e5b48717624fc8560c4d5b"
     },
     "data/sites/ONAQ.rds": {
-      "checksum": "0065404ebcf65584a84fa8d92ec39d2a"
+      "checksum": "e9355a00c6bfa6baaf7af8357b79b6e6"
     },
     "data/sites/ORNL.rds": {
-      "checksum": "5b20c2b069c07729a48e4df713c574d4"
+      "checksum": "fd3e79f5c523c1e410f26cc567845dc9"
     },
     "data/sites/OSBS.rds": {
-      "checksum": "078819aad22f041a400d35ee95fe06c2"
+      "checksum": "bc84a129681b8cea828805d6479794bc"
     },
     "data/sites/RMNP.rds": {
-      "checksum": "9501debff0c8cec671790fe166619604"
+      "checksum": "dabeae6f1e226d6f5e239704a5849070"
     },
     "data/sites/SCBI.rds": {
-      "checksum": "d57e6cb987fd3500c1d8e088d849bebd"
+      "checksum": "65aa1d660890334d52455a08b24c9c1d"
     },
     "data/sites/SERC.rds": {
-      "checksum": "49b690a4915ba46e24f98194e2b4a689"
+      "checksum": "00a79aca6683b7f415d77182f236fb5b"
     },
     "data/sites/SJER.rds": {
-      "checksum": "aebb7437f656f5a999a6e8590a4def79"
+      "checksum": "3ef7b3635854cc75770aea1f525cdc72"
     },
     "data/sites/SOAP.rds": {
-      "checksum": "ad95afecb6979530caf9f2bae532477b"
+      "checksum": "8a90a348a8f974cf0006b504541f5754"
     },
     "data/sites/SRER.rds": {
-      "checksum": "788963a35f3408463166db15eaa975e3"
+      "checksum": "c9d9d9512b23bfa9a4d4d5684475142c"
     },
     "data/sites/STEI.rds": {
-      "checksum": "f38277ed5e7ffba4fa73077b0cc0d0a6"
+      "checksum": "b9546b07cbf23bc1595023d392b88092"
     },
     "data/sites/STER.rds": {
-      "checksum": "fcc392414c25e78c721a3c93b24ec87e"
+      "checksum": "bee5d26cc5be7122d10a18c8e3b52c3c"
     },
     "data/sites/TALL.rds": {
-      "checksum": "446c49c17399f52c6ebe5bdce8e1ea3b"
+      "checksum": "d9ae1aaebf1267a91a963e25d199c194"
     },
     "data/sites/TEAK.rds": {
-      "checksum": "6f534830cd1621be0220de92ef832e21"
+      "checksum": "e7fc9c3c075222d41ba6a0f48698968a"
     },
     "data/sites/TOOL.rds": {
-      "checksum": "5ccac38eb21bb623baa8fdab5c91fe8a"
+      "checksum": "bc7710eef15036d1118d99d0571e3802"
     },
     "data/sites/TREE.rds": {
-      "checksum": "728fa556c2c8f339a52139379e9e91ad"
+      "checksum": "24b6d68ab2824be9c537b6cf86b92c90"
     },
     "data/sites/UKFS.rds": {
-      "checksum": "a235306e9b1c90f01f8b24486adf884a"
+      "checksum": "fa78929bb3c04ad062244d1d86c5b9f7"
     },
     "data/sites/UNDE.rds": {
-      "checksum": "03638ac6e970c297c6f529268ab43ea9"
+      "checksum": "edfc6ad4aa38571026be96a165222df3"
     },
     "data/sites/WOOD.rds": {
-      "checksum": "96640b318903810937899b104bc8978d"
+      "checksum": "d6c9b052bf17e509b163de7fb168388d"
     },
     "data/sites/WREF.rds": {
-      "checksum": "e7d56cfb49dddba18622ce84dc809514"
+      "checksum": "a2135a6128abf005d9662c5c9929d0f6"
     },
     "data/sites/YELL.rds": {
-      "checksum": "eb19021367e5dfa753ec874b877ba9cc"
+      "checksum": "1a7018c6bc0cda91a3f234e7830bcb66"
     },
     "global.R": {
-      "checksum": "143cf6d8bb39eb365c23e6733becae71"
+      "checksum": "c698dc4baf22cabcd2e333ab462e69b7"
     },
     "R/codebook.R": {
-      "checksum": "1dbc9b248284d0602b484a32c9bfb23c"
+      "checksum": "8b8a59aceac83fe4b5456015aec347e0"
     },
     "R/phe_helpers.R": {
-      "checksum": "c1070a61fedd776442477a9b5f9197b6"
+      "checksum": "c69c307a373597421c31d67c251fcbad"
     },
     "R/report_pdf.R": {
-      "checksum": "f5e25fdc8887351387d068542e9b8a2b"
+      "checksum": "f3e4a87b2accb0f16b958feab125a482"
     },
     "R/sampling_notes.R": {
       "checksum": "654c3d2b057a9bf463a763ac0eb24f0a"
@@ -3315,7 +3315,7 @@
       "checksum": "f3f11fc4bf3c646dbf32687315d0c153"
     },
     "server.R": {
-      "checksum": "6b1fd74946ede2810dd7ec2f2ebec1b7"
+      "checksum": "4a0594a3589a1610d05ac40d05bf0f21"
     },
     "ui.R": {
       "checksum": "7b7fab36c822b31926dcb6d55da9bf7c"
