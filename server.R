@@ -52,8 +52,9 @@ server <- function(input, output, session) {
 
   # ---- site-level green-up estimand (status-aware) --------------------------
   # Reads the loaded site's site_table row: greenup_status is point, range,
-  # upper_bound, short_record or none (see greenup_bounds / greenup_label in
-  # R/phe_helpers.R). Only a point or range carries a numeric median_greenup.
+  # upper_bound, species_spread, short_record or none (see greenup_bounds_species
+  # / greenup_label in R/phe_helpers.R). Only a point or range carries a numeric
+  # median_greenup; a species_spread site shows where its species lie instead.
   site_gu <- function(site) {
     row <- if (!is.null(site) && nzchar(site %||% "")) site_table[site_table$site == site, , drop = FALSE] else site_table[0, ]
     num <- function(col) if (nrow(row) && col %in% names(row)) suppressWarnings(as.numeric(row[[col]][1])) else NA_real_
@@ -69,8 +70,28 @@ server <- function(input, output, session) {
          n_sp_gu = num("greenup_n_species"), roster_year = num("roster_change_year"),
          plants_watched = num("plants_watched_median"),
          first = chr("greenup_first_roster"), first_n = num("greenup_first_n_species"),
-         later = chr("greenup_later_roster"), later_n = num("greenup_later_n_species"))
+         later = chr("greenup_later_roster"), later_n = num("greenup_later_n_species"),
+         # the votes behind the day, where the species' own days lie, and the
+         # leave-one-out bounds (scripts/headline_rules.md sections 6, 8 and 8c)
+         n_pl_gu = num("greenup_n_plants"), n_short = num("greenup_n_species_short"),
+         q1 = num("greenup_species_q1"), q3 = num("greenup_species_q3"),
+         sp_min = num("greenup_species_min"), sp_max = num("greenup_species_max"), raw = num("greenup_species_raw"),
+         loyo_lo = num("greenup_loyo_lo"), loyo_hi = num("greenup_loyo_hi"),
+         loso_lo = num("greenup_loso_lo"), loso_hi = num("greenup_loso_hi"),
+         la_n = num("leaf_n_plants"), la_loyo_lo = num("leaf_loyo_lo"), la_loyo_hi = num("leaf_loyo_hi"))
   }
+  # the sites with no single green-up day (species_spread), read from the site
+  # index so the copy that names them cannot go stale after a refresh
+  spread_sites <- function() if ("greenup_status" %in% names(site_table))
+    sort(site_table$site[site_table$greenup_status %in% "species_spread"]) else character(0)
+  # the site's green-up label, tile, note and leave-one-out sentence, all from
+  # the pure helpers in R/phe_helpers.R (one wording on every screen and export)
+  site_gu_label <- function(g) greenup_label(g$med, g$lo, g$hi, g$status, g$n_seasons, q1 = g$q1, q3 = g$q3,
+                                             n_species = g$n_sp_gu, sp_min = g$sp_min, sp_max = g$sp_max)
+  site_gu_tile <- function(g) greenup_tile(g$status, g$med, g$lo, g$hi, g$n_sp_gu, g$q1, g$q3, g$sp_min, g$sp_max)
+  site_gu_note <- function(g) greenup_note(g$status, g$lo, g$hi, g$n_sp_gu, g$n_pl_gu, g$n_short, g$q1, g$q3, g$sp_min, g$sp_max)
+  site_gu_loo <- function(g) greenup_loo_sentence(g$status, g$raw, g$hi, g$loyo_lo, g$loyo_hi, g$loso_lo, g$loso_hi)
+  site_la_loo <- function(g) leaf_loo_sentence(g$la, g$la_loyo_lo, g$la_loyo_hi)
 
   # ---- "How this site was sampled" (R/sampling_notes.R) ----------------------
   # One view, the app's modal, reached from a link at the end of one muted line
@@ -101,13 +122,36 @@ server <- function(input, output, session) {
     counts <- sprintf("%d plants tagged since %d; about %d are watched in a given year.", nrow(inds), yrs[1], as.integer(pw))
     per <- visit_interval_periods(obs, roster_note_year(site), weekly_note_year(site))
     cad <- visit_interval_phrase(per)
+    # the votes behind the day ("19 species (199 plants)") and where the species'
+    # own days lie; a species_spread site has no day, so it names the spread
+    who <- greenup_voters_txt(g$n_sp_gu, g$n_pl_gu, g$n_short)
+    span <- greenup_spread_span(g$n_sp_gu, g$q1, g$q3, g$sp_min, g$sp_max)
+    spread <- greenup_spread_txt(g$n_sp_gu, g$q1, g$q3, g$sp_min, g$sp_max)
     gu_detail <- switch(g$status,
-      point = sprintf("Typical green-up: %s, the median over %d species, each species counted once (a species' day is the median of its plants' own medians).",
-                      greenup_label(g$med, g$lo, g$hi, "point"), as.integer(g$n_sp_gu)),
-      range = sprintf("Typical green-up: the median over %d species lies between day %d and day %d.", as.integer(g$n_sp_gu), round(g$lo), round(g$hi)),
-      upper_bound = sprintf("Typical green-up: day %d or earlier; most plants were already greening at the first visit, so no single day is shown.", round(g$hi)),
+      point = paste0(sprintf("Typical green-up: %s, the median over %s, each species counted once (a species' day is the median of its plants' own medians).",
+                             greenup_label(g$med, g$lo, g$hi, "point"), who),
+                     if (nzchar(spread)) paste0(" ", spread)),
+      # the species' own days are printed beside a point only (greenup_note)
+      range = sprintf("Typical green-up: the median lies between day %d and day %d. It is taken over %s.", round(g$lo), round(g$hi), who),
+      upper_bound = sprintf("Typical green-up: day %d or earlier, over %s; most plants were already greening at the first visit, so no single day is shown.", round(g$hi), who),
+      species_spread = {
+        has_span <- is.finite(g$sp_min) && is.finite(g$sp_max)
+        paste0(
+          "Typical green-up: no single day", if (nzchar(who)) sprintf(", over %s", who), ".",
+          if (has_span) paste0(
+            sprintf(" The species start from day %d to day %d", round(g$sp_min), round(g$sp_max)),
+            if (!is.null(span) && identical(span$who, "half the species")) sprintf(", half of them between day %d and day %d", span$lo, span$hi),
+            ";"),
+          sprintf(" %s than half start within %d days of their median.", if (has_span) "fewer" else "Fewer", as.integer(SPECIES_NEAR_DAYS)))
+      },
       short_record = short_record_txt(g$n_seasons),
       NULL)
+    # how far the day moves with one year or one species left out (section 8c)
+    gu_loo <- site_gu_loo(g)
+    la_detail <- if (is.finite(g$la)) paste0(
+      sprintf("Days carrying leaves: %s", site_la_lab(g)),
+      if (is.finite(g$la_n) && g$la_n > 0) sprintf(", the median over %d plants", as.integer(g$la_n)), ".",
+      { ll <- site_la_loo(g); if (!is.na(ll)) paste0(" ", ll) })
     fmt_gap <- function(x) ifelse(is.finite(x), format(round(x, 1), nsmall = 0, trim = TRUE), "n/a")
     tbl <- tags$table(class = "table table-sm sampling-table", style = "font-size:13px;margin:6px 0 4px",
       tags$thead(tags$tr(tags$th("Year"), tags$th("Plants watched"), tags$th("Species"),
@@ -124,7 +168,9 @@ server <- function(input, output, session) {
       easyClose = TRUE, size = "l", footer = modalButton("Close"),
       div(class = "site-info sampling-view",
         p(counts, if (!is.null(cad)) sprintf(" Visits came %s.", cad)),
-        if (!is.null(gu_detail)) p(gu_detail, " ", { rs <- roster_sentence(g); if (!is.null(rs)) rs }),
+        if (!is.null(gu_detail)) p(gu_detail, if (!is.na(gu_loo)) paste0(" ", gu_loo), " ",
+                                   { rs <- roster_sentence(g); if (!is.null(rs)) rs }),
+        if (!is.null(la_detail)) p(la_detail),
         p(class = "qc-cap-note", "Each plant's green-up is known only to lie between its last 'no' and first 'yes' visit; onsets already underway at the first visit could be earlier. A range shows where the median lies; it is not a confidence interval."),
         div(class = "si-h", "Effort by year, measured from the records"),
         div(style = "overflow-x:auto", tbl),
@@ -166,10 +212,11 @@ server <- function(input, output, session) {
     is.finite(lc) & is.finite(ny) & ny > 0 & 2 * lc >= ny
   }
   plant_la_lb <- function(r) if ("leaf_active_lower_bound" %in% names(r)) r$leaf_active_lower_bound %in% TRUE else rep(FALSE, NROW(r))
-  plant_la_lab <- function(r, none = "n/a", unit = "days") {
-    v <- suppressWarnings(as.numeric(r$leaf_active)); lb <- plant_la_lb(r)
-    ifelse(!is.finite(v), none, sprintf("%s%d %s", ifelse(lb, "at least ", ""), as.integer(round(v)), unit))
-  }
+  # "N days", or "at least {leaf_active_min} days" for a lower bound: the span the
+  # visits prove, never the midpoint value (rule sheet section 7)
+  plant_la_min <- function(r) if ("leaf_active_min" %in% names(r)) suppressWarnings(as.numeric(r$leaf_active_min)) else rep(NA_real_, NROW(r))
+  plant_la_lab <- function(r, none = "n/a", unit = "days", sep = " ")
+    leaf_label_vec(r$leaf_active, plant_la_lb(r), plant_la_min(r), unit = unit, none = none, sep = sep)
   # "N season(s)" for the short-record sentence
   seasons_txt <- function(n) if (is.finite(n)) sprintf("%d season%s", as.integer(n), if (n == 1) "" else "s") else "too few seasons"
   short_record_txt <- function(n) sprintf("Green-up and leaf-active days are unavailable here: %s monitored, too few to check the visit schedule.", seasons_txt(n))
@@ -469,7 +516,8 @@ server <- function(input, output, session) {
     esc <- function(x) htmltools::htmlEscape(ifelse(is.na(x), "", as.character(x)))
     st_state <- ifelse(is.na(state_names[st$state]), st$state, state_names[st$state])
     # green-up text follows the site's estimand status: a point keeps its day and
-    # date; a range, an upper bound or a short record uses greenup_label() wording.
+    # date; a range, an upper bound, a species spread or a short record uses
+    # greenup_label() wording.
     gstat <- if ("greenup_status" %in% names(st)) as.character(st$greenup_status) else rep(NA_character_, nrow(st))
     ghi <- if ("greenup_hi" %in% names(st)) suppressWarnings(as.numeric(st$greenup_hi)) else rep(NA_real_, nrow(st))
     glo <- if ("greenup_lo" %in% names(st)) suppressWarnings(as.numeric(st$greenup_lo)) else rep(NA_real_, nrow(st))
@@ -481,6 +529,10 @@ server <- function(input, output, session) {
         return(paste0(" · green-up ", greenup_label(gv[i], glo[i], ghi[i], "range")))
       if (identical(s_i, "upper_bound") && is.finite(ghi[i]))
         return(paste0(" · green-up ", greenup_label(gv[i], glo[i], ghi[i], "upper_bound")))
+      if (identical(s_i, "species_spread")) {
+        lab <- site_gu_label(site_gu(st$site[i]))
+        return(if (is.na(lab)) " · green-up: no single day" else paste0(" · green-up: ", lab))
+      }
       if (identical(s_i, "short_record")) return(" · green-up unavailable, too few seasons")
       if (is.finite(gv[i])) paste0(" · green-up day ", gv[i], " (", doy_to_month(gv[i]), ")") else ""
     }, character(1))
@@ -515,7 +567,9 @@ server <- function(input, output, session) {
         fillColor=pal(gv_col), color=mk_stroke, weight=1, fillOpacity=mk_opacity,
         label=lapply(lab, htmltools::HTML), popup=pop,
         popupOptions=leaflet::popupOptions(className="pm-pop-card", keepInView=FALSE)) %>%
-      leaflet::addLegend("bottomright", pal=pal, values=gp_clamp(pal, gv[is.finite(gv)]), title="median green-up DOY", na.label="n/a")
+      # the grey key: sites with no single green-up day (a species spread, an
+      # upper bound or too few seasons); the popup says which
+      leaflet::addLegend("bottomright", pal=pal, values=gp_clamp(pal, gv), title="median green-up DOY", na.label="no single day")
   })
   observe({ updateSelectizeInput(session, "siteSearch", server=TRUE, selected="",
     choices = c("Jump to a site…" = "", stats::setNames(site_table$site,
@@ -537,11 +591,16 @@ server <- function(input, output, session) {
     coords <- if (!is.na(m$lat[1]) && !is.na(m$lng[1])) sprintf("%.3f, %.3f", m$lat[1], m$lng[1]) else "n/a"
     n_pl <- if (nrow(row)) suppressWarnings(as.integer(row$n_individuals[1])) else NA_integer_
     n_sp <- if (nrow(row)) suppressWarnings(as.integer(row$n_species[1])) else NA_integer_
-    # the green-up stat follows the site's status (a range or a bound is text)
+    # the green-up stat follows the site's status (greenup_tile): a range or a
+    # bound is text, and a species spread shows where its species lie. The card
+    # has no line under the stat, so that label names green-up itself.
     sg <- site_gu(code)
-    gv <- if (sg$found && sg$status %in% c("point", "range", "upper_bound"))
-            sub("^day ", "", greenup_label(sg$med, sg$lo, sg$hi, sg$status)) %||% NA else NA
-    if (identical(gv, "NA") || length(gv) != 1L) gv <- NA
+    gt <- site_gu_tile(sg)
+    gv <- if (sg$found && !identical(gt$value, "n/a")) sub("^Day ", "", gt$value) else NA
+    g_lab <- if (!sg$found) "median green-up (day-of-year)" else switch(sg$status,
+      species_spread = sprintf("green-up day, %s", gt$label),
+      short_record = "green-up (fewer than three seasons)",
+      "median green-up (day-of-year)")
     stat <- function(v, lab) div(class = "si-stat",
       div(class = "si-stat-n", if (length(v) == 0 || is.na(v)) "n/a" else format(v, big.mark = ",")),
       div(class = "si-stat-l", lab))
@@ -566,7 +625,7 @@ server <- function(input, output, session) {
           div(class = "si-stats",
             stat(n_pl, "tagged plants"),
             stat(n_sp, "species"),
-            stat(gv, "median green-up (day-of-year)")))))
+            stat(gv, g_lab)))))
   }
   observeEvent(input$siteInfo, if (nzchar(input$siteInfo %||% "")) showModal(site_info_modal(input$siteInfo)))
 
@@ -599,7 +658,7 @@ server <- function(input, output, session) {
           div(class="hs-l", l)))
     cov <- gu_badge(gu_share, where = "here")
     g <- site_gu(rv$site)
-    gu_ttl <- "Typical day-of-year the average plant first breaks leaf, a within-site timing signal pooled across years."
+    gu_ttl <- "The site's typical green-up day: the median over species, each counted once, in years visited on the usual schedule."
     # thin green-up coverage (same gate as the metric defaults in ingest): the
     # gold tile leads with median leaf-active days; green-up stays in the story
     # with its coverage clause
@@ -607,31 +666,29 @@ server <- function(input, output, session) {
     la_lb <- identical(g$la_status, "lower_bound")
     gu_tile <- if (thin_gu && is.finite(g$la)) {
       la_ttl <- sprintf("Median days a plant carries leaves per year, in years visited on the usual schedule. Shown first here because green-up is scored for only %d%% of plants.", round(gu_share * 100))
+      # "at least" prints leaf_active_min, the span the visits prove (site_la_lab)
       if (la_lb) hero(NA, "days carrying leaves (median, lower bound)", icon="sun", tone="gold", ttl=la_ttl,
-                      static=sprintf("at least %d", round(g$la)))
+                      static={ lab <- site_la_lab(g); if (is.na(lab)) "n/a" else sub(" days$", "", lab) })
       else hero(round(g$la), "days carrying leaves (median)", icon="sun", tone="gold", ttl=la_ttl)
-    } else if (!g$found || identical(g$status, "point")) {
-      v <- if (g$found && is.finite(g$med)) g$med else gu
-      if (is.finite(v)) hero(round(v), "median green-up (day-of-year)", icon="clock-history", tone="gold", ttl=gu_ttl)
+    } else if (!g$found) {
+      if (is.finite(gu)) hero(round(gu), "median green-up (day-of-year)", icon="clock-history", tone="gold", ttl=gu_ttl)
       else hero(NA, "median green-up", icon="clock-history", tone="gold", ttl=gu_ttl, static="n/a")
-    } else if (identical(g$status, "range") && is.finite(g$lo) && is.finite(g$hi)) {
-      hero(NA, "median green-up (day-of-year range)", icon="clock-history", tone="gold", ttl=gu_ttl,
-           static=sprintf("%d to %d", round(g$lo), round(g$hi)))
-    } else if (identical(g$status, "upper_bound") && is.finite(g$hi)) {
-      hero(NA, "median green-up (day-of-year, upper bound)", icon="clock-history", tone="gold", ttl=gu_ttl,
-           static=sprintf("%d or earlier", round(g$hi)))
-    } else hero(NA, "median green-up", icon="clock-history", tone="gold", ttl=gu_ttl, static="n/a")
+    } else {
+      # greenup_tile(): a day, a range, "N or earlier", or for a site whose species
+      # do not share a season where half of them (or all of them) lie
+      gt <- site_gu_tile(g)
+      if (identical(g$status, "species_spread")) gu_ttl <- "The species here do not share a season, so no single day is shown. Each species' day is the median over its plants; the tile gives where those days lie."
+      if (is.finite(gt$number)) hero(gt$number, gt$label, icon="clock-history", tone="gold", ttl=gu_ttl)
+      else hero(NA, gt$label, icon="clock-history", tone="gold", ttl=gu_ttl, static=gt$value)
+    }
     # one short line under the tile, ending in the sampling link; the detail
     # (visit brackets, not a confidence interval) lives in the sampling view
-    gu_note <- if (!g$found) NULL else if (thin_gu && is.finite(g$la))
-      (if (la_lb) "Leaf spans run into the year's first or last visit, so this is a low estimate."
-       else "Median over plants in fully visited years.")
-      else switch(g$status,
-        point = "Each species counts once in the median.",
-        range = if (is.finite(g$lo) && is.finite(g$hi)) sprintf("The median over species lies between day %d and day %d.", round(g$lo), round(g$hi)),
-        upper_bound = "Most plants were already greening at the first visit.",
-        short_record = short_record_txt(g$n_seasons),
-        NULL)
+    gu_note <- if (!g$found) NULL else if (thin_gu && is.finite(g$la)) {
+      n_la <- if (is.finite(g$la_n) && g$la_n > 0) sprintf("Median over %d plants in fully visited years.", as.integer(g$la_n))
+              else "Median over plants in fully visited years."
+      if (la_lb) paste(n_la, "Leaf spans run into the year's first or last visit, so this is a low estimate.") else n_la
+    } else if (identical(g$status, "short_record")) short_record_txt(g$n_seasons)
+      else site_gu_note(g)
     div(class="hero-band",
       div(class="hero-title",
         bs_icon("flower3"), tags$b(rv$label),
@@ -692,8 +749,10 @@ server <- function(input, output, session) {
     g <- site_gu(rv$site)
     if (g$found) la <- g$la   # the site index median (supported years); NA for a short record
     la_lb <- g$found && identical(g$la_status, "lower_bound")
-    # leaf-active phrase via leaf_label(): "about N days" or "at least N days"
-    la_words <- if (!is.finite(la)) NULL else if (la_lb) sprintf("at least <b>%d</b> days", round(la)) else sprintf("about <b>%d</b> days", round(la))
+    # leaf-active phrase: "about N days", or "at least {leaf_active_min} days"
+    # (the span the visits prove; a lower bound with no min gets no phrase)
+    la_num <- if (la_lb) g$la_min else la
+    la_words <- if (!is.finite(la) || !is.finite(la_num)) NULL else if (la_lb) sprintf("at least <b>%d</b> days", round(la_num)) else sprintf("about <b>%d</b> days", round(la_num))
     la_txt <- if (!is.null(la_words)) sprintf(" and carries leaves %s a year", la_words) else ""
     # the green-up date phrase for the site's estimand status (NULL when none)
     gu_phrase <- if (!g$found) {
@@ -704,6 +763,14 @@ server <- function(input, output, session) {
         doy_to_month(g$lo), doy_to_month(g$hi), round(g$lo), round(g$hi)),
       upper_bound = if (is.finite(g$hi)) sprintf("by <b>%s</b> or earlier (day %d or earlier)", doy_to_month(g$hi), round(g$hi)),
       NULL)
+    # a site whose species do not share a season has no typical day: say where
+    # the species' own days lie (the same numbers as the tile)
+    gu_spread <- if (g$found && identical(g$status, "species_spread")) {
+      sp <- greenup_spread_span(g$n_sp_gu, g$q1, g$q3, g$sp_min, g$sp_max)
+      if (!is.null(sp)) sprintf("The species here do not share one green-up season: %s start between <b>%s</b> and <b>%s</b> (day %d to %d).",
+        sp$who, doy_to_month(sp$lo), doy_to_month(sp$hi), sp$lo, sp$hi)
+      else "The species here do not share one green-up season, so no single day is shown."
+    }
     # thin green-up coverage: lead with leaf-active days, keep green-up with its
     # coverage clause (same gate as the hero tile and the metric defaults)
     gu_share <- greenup_coverage(rv$ind_summary)
@@ -711,12 +778,15 @@ server <- function(input, output, session) {
     # a range is where the median lies, not a span of days the plants green up over
     gu_range <- g$found && identical(g$status, "range")
     gu_subj <- if (gu_range) "the median green-up day" else "the typical plant greens up"
+    la_sentence <- if (!is.null(la_words)) sprintf("The typical plant carries leaves %s a year.", la_words)
     gu_txt <- if (g$found && identical(g$status, "short_record")) short_record_txt(g$n_seasons)
-      else if (thin_gu && is.finite(la)) {
-        paste0(sprintf("The typical plant carries leaves %s a year.", la_words),
+      else if (thin_gu && !is.null(la_sentence)) {
+        paste0(la_sentence,
           if (!is.null(gu_phrase)) sprintf(" Green-up is scored for only <b>%d%%</b> of plants here; among those, %s %s.", round(gu_share * 100), gu_subj, gu_phrase)
-          else sprintf(" Green-up is scored for only <b>%d%%</b> of plants here.", round(gu_share * 100)))
-      } else if (!is.null(gu_phrase) && gu_range)
+          else sprintf(" Green-up is scored for only <b>%d%%</b> of plants here.", round(gu_share * 100)),
+          if (!is.null(gu_spread)) paste0(" ", gu_spread))
+      } else if (!is.null(gu_spread)) paste(c(gu_spread, la_sentence), collapse = " ")
+      else if (!is.null(gu_phrase) && gu_range)
         sprintf("The median green-up day %s%s.", gu_phrase, if (!is.null(la_words)) sprintf(", and the typical plant carries leaves %s a year", la_words) else "")
       else if (!is.null(gu_phrase)) sprintf("The typical plant greens up %s%s.", gu_phrase, la_txt)
       else NULL
@@ -847,8 +917,12 @@ server <- function(input, output, session) {
     # hollow points (trend_hollow): a bound, not a value, so drawn open and left
     # out of the banner's fit; the hover says which bound and why (iris wording)
     tr$hollow <- trend_hollow(tr)
+    # an open leaf point is drawn at its midpoint estimate; the hover gives
+    # onset_min, the days the visits prove (rule sheet sections 7 and 9)
+    la_min <- if (lf && "onset_min" %in% names(tr)) suppressWarnings(as.numeric(tr$onset_min)) else rep(NA_real_, nrow(tr))
     tr$hov <- ifelse(tr$hollow,
-      if (lf) sprintf("at least %d days: these spans run into the year's first or last visit; left out of the trend", as.integer(round(tr$onset)))
+      if (lf) paste0(ifelse(is.finite(la_min), sprintf("at least %d days", as.integer(round(la_min))), "a lower bound"),
+                     ": these spans run into the year's first or last visit; left out of the trend")
       else sprintf("day %d or earlier: most plants were already greening at the first visit; left out of the trend", as.integer(round(tr$onset))),
       if (lf) sprintf("%d leaf-active days", as.integer(round(tr$onset))) else sprintf("green-up day %d", as.integer(round(tr$onset))))
     n_all <- dplyr::n_distinct(tr$scientificName)
@@ -870,7 +944,7 @@ server <- function(input, output, session) {
     notes <- c(
       if (n_all > 8) sprintf("showing the 8 most-monitored of %d species (the banner above pools all %d)", n_all, n_all),
       if (any(tr$hollow)) {
-        if (lf) "open circles: at least that many days (spans run into the year's first or last visit); left out of the trend"
+        if (lf) "open circles: lower bounds (spans run into the year's first or last visit); left out of the trend"
         else "open circles: that day or earlier (most plants already greening at the first visit); left out of the trend"
       },
       if (length(gone)) sprintf("left out, visited less than usual or started late after the %s was already underway: %s",
@@ -1019,7 +1093,7 @@ server <- function(input, output, session) {
       sprintf("green-up scored for only %d%% of plants here, so this board places by DAYS CARRYING LEAVES · each dot is a plant · %d of %d plants placeable (any leaf-active days)", round(gu_share*100), n_placed, n_total)
     else
       sprintf("each dot is a plant · green-up onset × days carrying leaves · %d of %d plants placeable (both recorded)", n_placed, n_total)
-    if (any(d$la_lb)) capt <- paste0(capt, " · open dots: at least that many leaf days")
+    if (any(d$la_lb)) capt <- paste0(capt, " · open dots: leaf days are a lower bound")
     ann <- list(list(text=capt, x=0, y=1.07, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", font=list(color=muted, size=11)))
     shp <- list()
     # only draw quadrant labels + median crosshair when there are enough plants
@@ -1121,8 +1195,8 @@ server <- function(input, output, session) {
                if (is.finite(r$greenup)) paste0("green-up · ", doy_to_month(r$greenup), if (gub) " or earlier" else "") else "green-up") },
         gtile(r$flower, "first flower"),
         gtile(r$leaf_off, "last leaf-week"),
-        tile(if (!is.finite(r$leaf_active)) "n/a" else if (plant_la_lb(r)) sprintf("at least %dd", as.integer(r$leaf_active)) else paste0(r$leaf_active, "d"),
-             "days carrying leaves"),
+        # "358d", or "at least 322d" (leaf_active_min) for a lower bound
+        tile(plant_la_lab(r, unit = "d", sep = ""), "days carrying leaves"),
         tile(n_yr, "years watched"), tile(n_ph, "phenophases")),
       div(class="qc-section-h", bs_icon("calendar3-range"), " Phenophase calendar · when each phase happens"),
       plotlyOutput("phenoSpark", height="240px"),
@@ -1133,9 +1207,9 @@ server <- function(input, output, session) {
       if (is.finite(r$greenup) && plant_gu_ub(r))
         p(class="qc-cap-note", style="margin-top:8px", bs_icon("info-circle"),
           sprintf(" In at least half of this plant's years it was already greening at the first visit, so its green-up is day %d or earlier, not a single day.", as.integer(r$greenup))),
-      if (is.finite(r$leaf_active) && plant_la_lb(r))
+      if (is.finite(r$leaf_active) && plant_la_lb(r) && is.finite(plant_la_min(r)))
         p(class="qc-cap-note", style="margin-top:8px", bs_icon("info-circle"),
-          sprintf(" This plant's leaf spans run into the year's first or last visit, so %d days is the shortest its leaf period could be, not its full length.", as.integer(r$leaf_active))),
+          sprintf(" This plant's leaf spans run into the year's first or last visit, so %d days is the shortest its leaf period could be, not its full length.", as.integer(round(plant_la_min(r))))),
       if (identical(as.character(r$growthForm), "Drought deciduous broadleaf"))
         p(class="qc-cap-note", style="margin-top:8px", bs_icon("info-circle"),
           " This shrub's green-up is its first 'Young leaves' after a 'no' this year, a slightly later stage than tree bud-break; leaves carried over from December are not a new green-up."),
@@ -1219,24 +1293,37 @@ server <- function(input, output, session) {
       la   <- sg$la
       gu_share <- greenup_coverage(rv$ind_summary)
       cb <- comp_by(inds, "growthForm"); cb <- cb[!is.na(cb$growthForm), , drop = FALSE]
+      # whole numbers from the site index, blank when not finite
+      int <- function(x) if (length(x) == 1L && is.finite(x)) round(x) else NA
+      # the green-up rows after the label: the votes behind the day, where the
+      # species' own days lie, and how far the day moves with one year or one
+      # species left out (rule sheet sections 6 and 8c); the leaf rows likewise
+      # carry the span the visits prove (leaf_active_min, the "at least" number)
       hdr <- data.frame(
         metric = c("site", "site_name", "label", "year_first", "year_last",
                    "tagged_plants", "species", "phenology_plots",
                    "median_greenup_doy", "greenup_lower_bound_doy", "greenup_upper_doy", "greenup_status",
-                   "greenup_label", "median_leaf_active_days", "leaf_active_status",
-                   "leaf_active_hi_days", "leaf_edge_share", "leaf_active_label",
+                   "greenup_label", "greenup_n_plants", "greenup_n_species_two_seasons",
+                   "greenup_species_q1_doy", "greenup_species_q3_doy", "greenup_species_min_doy", "greenup_species_max_doy",
+                   "greenup_leave_one_out_days", "greenup_leave_one_out_note",
+                   "median_leaf_active_days", "leaf_active_status",
+                   "leaf_active_min_days", "leaf_active_hi_days", "leaf_edge_share", "leaf_active_label",
+                   "leaf_n_plants", "leaf_leave_one_year_out_days", "leaf_leave_one_year_out_note",
                    "greenup_coverage_share", "uncertain_share", "phenophase_records",
                    "data_product", "generated", "app_version", "source"),
         value = c(rv$site %||% "", { r <- site_table[site_table$site == (rv$site %||% ""), ]
                     if (nrow(r)) r$name[1] else "" }, rv$label %||% "",
                   yrs[1], yrs[2], nrow(inds), n_sp, n_pl,
-                  if (is.finite(gu)) round(gu) else NA,
-                  if (is.finite(sg$lo)) round(sg$lo) else NA, if (is.finite(sg$hi)) round(sg$hi) else NA,
-                  sg$status, greenup_label(sg$med, sg$lo, sg$hi, sg$status, sg$n_seasons) %||% NA,
-                  if (is.finite(la)) round(la) else NA, sg$la_status,
-                  if (is.finite(sg$la_hi)) round(sg$la_hi) else NA,
+                  int(gu), int(sg$lo), int(sg$hi),
+                  sg$status, site_gu_label(sg) %||% NA, int(sg$n_pl_gu), int(sg$n_short),
+                  int(sg$q1), int(sg$q3), int(sg$sp_min), int(sg$sp_max),
+                  greenup_loo_days(sg$status, sg$raw, sg$hi, sg$loyo_lo, sg$loyo_hi, sg$loso_lo, sg$loso_hi),
+                  site_gu_loo(sg),
+                  int(la), sg$la_status,
+                  int(sg$la_min), int(sg$la_hi),
                   if (is.finite(sg$la_edge)) round(sg$la_edge, 3) else NA,
                   site_la_lab(sg),
+                  int(sg$la_n), leaf_loo_days(sg$la, sg$la_loyo_lo, sg$la_loyo_hi), site_la_loo(sg),
                   if (is.finite(gu_share)) round(gu_share, 3) else NA,
                   if (is.finite(sg$uncertain)) round(sg$uncertain, 4) else NA,
                   nrow(obs), NEON_DPID, as.character(Sys.Date()), APP_VERSION,
@@ -1288,11 +1375,10 @@ server <- function(input, output, session) {
         ko$greenup_interval_days <- ifelse(is.finite(ko$greenup_lo) & is.finite(ko$greenup_hi), ko$greenup_hi - ko$greenup_lo, NA_real_)
         rost <- plant_roster(rv$obs, roster_note_year(rv$site))
         ko$roster <- unname(rost[as.character(ko$individualID)])
-        ko <- ko[, intersect(c("individualID","year","scientificName","growthForm","roster",
-                               "greenup","greenup_lo","greenup_last_no_date","greenup_hi","greenup_interval_days",
-                               "greenup_source","left_censored","carryover","flower","leaf_off",
-                               "leaf_active","leaf_active_hi","leaf_edge_start","leaf_edge_end","leaf_weeks",
-                               "greenup_supported", "leaf_supported"), names(ko)), drop=FALSE]
+        # ONSET_EXPORT_COLS (R/codebook.R): every column the codebook lists for
+        # this table, among them greenup_phase_gap, flower_left_censored and
+        # leaf_active_min (rule sheet sections 3b, 12 and 7)
+        ko <- ko[, intersect(ONSET_EXPORT_COLS, names(ko)), drop=FALSE]
       }
       clk <- weekly_yesrate(rv$obs, NULL)
       # individual_summary: the codebook documents taxonRank/is_species + the three
@@ -1301,9 +1387,7 @@ server <- function(input, output, session) {
       # backfill from a fresh individual_summary() (re-derives all five) when any
       # are missing. A rebuilt bundle already carries them and this is a no-op.
       ind_s <- as.data.frame(rv$ind_summary)
-      need <- c("taxonRank","is_species","greenup_source","greenup_n_years","flower_n_years",
-                "leaf_active_n_years","greenup_lc_years","n_years_watched",
-                "leaf_active_hi","leaf_edge_years","leaf_active_lower_bound")
+      need <- IND_SUMMARY_EXPORT_COLS
       if (!all(need %in% names(ind_s))) {
         fresh <- individual_summary(rv$obs, rv$inds)
         if (!is.null(fresh)) ind_s <- as.data.frame(fresh)
@@ -1316,25 +1400,7 @@ server <- function(input, output, session) {
       w(phe_codebook_csv(site = rv$site, app_version = APP_VERSION), "codebook.csv")
       w(sampling_notes_csv(rv$site), "sampling_notes.csv")
       w(as.data.frame(sampling_effort_by_year(rv$obs)), "sampling_effort_by_year.csv")
-      writeLines(c(
-        sprintf("NEON Plant Phenology Explorer · analysis-ready export for site %s", rv$site %||% ""),
-        sprintf("Generated %s · Desert Data Labs · app %s", Sys.Date(), APP_VERSION),
-        "Data product: NEON DP1.10055.001 (data.neonscience.org). Not affiliated with NEON/Battelle/NSF.", "",
-        "FILES:",
-        "  obs_long.csv                     one row per individual x visit x phenophase (tidy long)",
-        "  onsets_by_individual_year.csv    per individual-year green-up (+ greenup_lo = last 'no', greenup_last_no_date, greenup_hi = first 'yes', greenup_interval_days, roster, greenup_source, left_censored, carryover), flower, leaf-off, leaf-active (+ leaf_active_hi = longest span the visits allow, leaf_edge_start / leaf_edge_end = span runs into the year's first / last visit, leaf_weeks QC), greenup_supported, leaf_supported",
-        "  individual_summary.csv           one row per tagged plant (medians across SUPPORTED years; *_n_years are the n behind each median; leaf_active_hi, leaf_edge_years, and leaf_active_lower_bound = TRUE when leaf_active is a lower bound: read it as 'at least N days', not the full leaf period)",
-        "  site_year_support.csv            per year: median visited weeks per plant, first visit day, and whether the year passed the support gate",
-        "  phenology_clock_weekly.csv       % of scored plant-years 'yes' per phenophase/week (typical-year pool; n>=5)",
-        "  onset_trend_by_species_year.csv  median bud-break green-up per species per supported year (n>=3 individuals); lc_share = share of its plant-years already greening at the first visit (at 0.5 or more the median is 'day N or earlier' and the app leaves it out of the trend fit)",
-        "  sampling_notes.csv               how NEON sampled this site: dated design changes, gaps and method notes, one sentence each, with the source",
-        "  sampling_effort_by_year.csv      per year: plants and species watched, visit dates January to June, median days between spring visits",
-        "  codebook.csv                     every column's type/units/definition + _phenophase_decode + _provenance", "",
-        "The site's typical green-up counts each species once: a species' day is the median of its plants' own medians, then the median over species with 3 or more plants.",
-        "Unit of analysis: tagged plant individual (repeated measures); plotID = spatial block.",
-        "TIMING, not abundance. Onset is interval-censored between greenup_lo and greenup_hi; that bracket bounds visit spacing and censoring, not sampling error. The clock pools plant-year opportunities; repeat visits collapse within year and years stay separate.",
-        "leaf_off is the last leaf-week, NOT senescence (meaningless for multi-flush plants). Read leaf_active.",
-        "See codebook.csv for the full contract."),
+      writeLines(phe_bundle_readme(site = rv$site %||% "", app_version = APP_VERSION, spread = spread_sites()),
         file.path(td, "README.txt"))
       fs <- list.files(td)
       if (requireNamespace("zip", quietly = TRUE)) zip::zip(file, files = fs, root = td)
@@ -1364,9 +1430,11 @@ server <- function(input, output, session) {
     thin    <- is.finite(ps$gu_share) & ps$gu_share < GU_COVERAGE_FLOOR
     gu_str  <- ifelse(is.finite(ps$greenup),
                  paste0("day ", ps$greenup, " (", doy_to_month(ps$greenup), ")"), "not yet scored")
-    # leaf_label wording per plot: "N d/yr" or "at least N d/yr" (lower bound)
+    # leaf_label wording per plot: "N d/yr", or "at least {leaf_active_min} d/yr"
+    # for a lower bound (the span the visits prove at that plot)
     la_lb_p <- if ("leaf_active_lower_bound" %in% names(ps)) ps$leaf_active_lower_bound %in% TRUE else rep(FALSE, nrow(ps))
-    la_str  <- ifelse(is.finite(ps$leaf_active), paste0(ifelse(la_lb_p, "at least ", ""), ps$leaf_active, " d/yr"), "not yet recorded")
+    la_str  <- leaf_label_vec(ps$leaf_active, la_lb_p, if ("leaf_active_min" %in% names(ps)) ps$leaf_active_min else NA_real_,
+                              unit = "d/yr", none = "not yet recorded")
     # per-plot green-up coverage caveat — only shown when green-up actually leads
     # or is the secondary line, so a 1/5-of-plants plot can't read like a whole-plot number.
     gp_pct  <- round(ps$gu_share * 100)
@@ -1421,6 +1489,14 @@ server <- function(input, output, session) {
   output$gradientPlot <- renderPlotly({
     metric <- input$xsMetric %||% "greenup"
     st <- site_table
+    # The notes above the plot are one plotly annotation, and plotly does not
+    # wrap annotation text: wrap each note to the card's width here, so no line
+    # is clipped on a phone. About 5.6 px per character at font size 10.5.
+    wrap_notes <- function(notes) {
+      px <- suppressWarnings(as.numeric(session$clientData$output_gradientPlot_width %||% NA))
+      wrap_at <- if (is.finite(px)) max(34L, as.integer(floor((px - 70) / 5.6))) else 110L
+      unlist(lapply(notes, strwrap, width = wrap_at))
+    }
     # ---- leaf-active mode: markers-only vs latitude, ALL sites, no fit line ----
     # leaf-active is season LENGTH (temperature + water), so the network slope
     # pools biomes and species mixes; the within-species fit (WS_LEAF, global.R)
@@ -1451,44 +1527,45 @@ server <- function(input, output, session) {
                     line=list(color=ifelse(d$lb, pal(d$la), rim), width=ifelse(d$lb, 2, 0.8))),
         hovertemplate="%{text}<extra></extra>")
       n_off <- nrow(st) - nrow(d)
-      # one short line each, anchored above the plot, so the caveat is not clipped at the card edge
-      cap <- c("markers only, no latitude fit: leaf-active is season length (temperature + water),",
-        paste0("so it sorts by biome, not a clean poleward law · ",
+      # the notes above the plot, wrapped to the card's width (wrap_notes below)
+      # so no line is clipped at the card edge on a phone
+      cap <- c(paste0("markers only, no latitude fit: leaf-active is season length (temperature + water), ",
+                      "so it sorts by biome, not a clean poleward law · ",
                if (n_off > 0) sprintf("%d of %d sites shown", nrow(d), nrow(st)) else sprintf("all %d sites shown, none excluded", nrow(st))),
         if (n_off > 0) sprintf("not shown: %d with no leaf-active median (fewer than three seasons or under five plants)", n_off),
-        if (any(d$lb)) sprintf("open markers: %d site%s where the median is a lower bound (at least that many days)", sum(d$lb), if (sum(d$lb) == 1) "" else "s"))
-      ann <- list(list(text=paste(cap, collapse="<br>"),
+        if (any(d$lb)) sprintf("open markers: %d site%s where the median is a lower bound", sum(d$lb), if (sum(d$lb) == 1) "" else "s"))
+      lines <- wrap_notes(cap)
+      ann <- list(list(text=paste(lines, collapse="<br>"),
         x=0, y=1.0, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", yanchor="bottom", align="left", font=list(size=10.5, color=muted)))
       return(p %>% plotly_theme(legend=FALSE) %>% plotly::layout(showlegend=FALSE, annotations=ann,
-        margin=list(l=55, r=30, t=18 + 15 * length(cap), b=44),
+        margin=list(l=55, r=30, t=18 + 15 * length(lines), b=44),
         xaxis=list(title="Site latitude (°N)"), yaxis=list(title="Median leaf-active days per year")))
     }
     if (!("median_greenup" %in% names(st))) return(note_plot("Rebuild the data bundle to enable cross-site views", "\U0001F30E"))
-    # the four sites NEON dropped after 2017 (two are farms) never enter a fit
-    d <- st[is.finite(st$median_greenup) & is.finite(st$lat) & !(st$site %in% DISCONTINUED_SITES), , drop=FALSE]
+    # latitude_greenup_view() (R/phe_helpers.R, rule sheet section 11) decides
+    # which sites are drawn, which carry a bar and which enter the fit. The four
+    # sites NEON dropped after 2017 (two are farms) never enter a fit. A site
+    # whose green-up median rests on under half its roster (warm deserts), or
+    # whose visits came more than CADENCE_COARSE days apart, is greyed and left
+    # out of the fit: the latitude line is estimated on well-covered sites only.
+    v <- latitude_greenup_view(st, DISCONTINUED_SITES, CADENCE_COARSE)
+    d <- v$sites
     if (nrow(d) < 4) return(note_plot("Need more bundled sites for a latitude gradient", "\U0001F30E"))
-    # green-up coverage gate: a site whose green-up median rests on < half its
-    # roster (warm deserts) is biased, so it is GREYED and EXCLUDED from the fit —
-    # the latitude line is estimated on well-covered sites only.
-    d$gu_share <- if ("gu_share" %in% names(d)) suppressWarnings(as.numeric(d$gu_share)) else rep(NA_real_, nrow(d))
-    # coarse-cadence gate: onset is interval-censored to the visit gap, so a site
-    # visited far apart carries wide censoring uncertainty on its onset. Sites with
-    # a median visit interval > CADENCE_COARSE days are greyed + excluded from the
-    # fit alongside thin-coverage sites (both bias the cross-site onset read).
-    d$mvi <- if ("median_visit_interval" %in% names(d)) suppressWarnings(as.numeric(d$median_visit_interval)) else rep(NA_real_, nrow(d))
-    cov_ok  <- !is.finite(d$gu_share) | d$gu_share >= 0.5
-    cad_ok  <- !is.finite(d$mvi) | d$mvi <= CADENCE_COARSE
-    d$well <- cov_ok & cad_ok
     pal <- greenup_pal(d$median_greenup, gu_share = d$gu_share)
     cols <- ifelse(d$well, pal(gp_clamp(pal, d$median_greenup)), "#c4c0b2")   # thin/coarse sites greyed
-    d$n_species <- if ("n_species" %in% names(d)) d$n_species else NA_integer_
-    cov_lab <- ifelse(!cov_ok, " · thin green-up coverage", "")
-    cad_lab <- ifelse(!cad_ok, sprintf(" · coarse visit cadence (~%.0fd)", d$mvi), "")
-    excl_lab <- ifelse(d$well, "", paste0(cov_lab, cad_lab, " (excluded from fit)"))
-    p <- plotly::plot_ly(d, x=~lat, y=~median_greenup, type="scatter", mode="markers",
-      text=paste0(d$site, " · ", d$name, excl_lab), customdata=~n_species,
+    cov_lab <- ifelse(!d$cov_ok, " \u00b7 thin green-up coverage", "")
+    cad_lab <- ifelse(!d$cad_ok, sprintf(" \u00b7 coarse visit cadence (~%.0fd)", d$mvi), "")
+    excl_lab <- ifelse(d$well, "", paste0(cov_lab, cad_lab, " (left out of the fit)"))
+    d$hov <- paste0("<b>", d$site, " \u00b7 ", htmltools::htmlEscape(d$name), excl_lab, "</b><br>lat ", sprintf("%.1f", d$lat), "\u00b0N \u00b7 ", d$day_txt)
+    muted <- if (is_dark()) "#9fb0c4" else "#8a988f"
+    p <- plotly::plot_ly()
+    # a range site: a vertical bar from greenup_lo to greenup_hi behind its marker
+    bars <- d[d$rng, , drop=FALSE]
+    if (nrow(bars)) p <- p %>% plotly::add_segments(data=bars, x=~lat, xend=~lat, y=~glo, yend=~ghi, inherit=FALSE,
+      line=list(color=ifelse(is_dark(), "#c7d2de", "#5f6f64"), width=1.6), hoverinfo="skip", showlegend=FALSE)
+    p <- p %>% plotly::add_trace(data=d, x=~lat, y=~median_greenup, type="scatter", mode="markers", text=~hov,
       marker=list(size=11, color=cols, line=list(color="#fff", width=0.8)),
-      hovertemplate="<b>%{text}</b><br>lat %{x:.1f}°N · green-up day %{y} (%{customdata} species)<extra></extra>")
+      hovertemplate="%{text}<extra></extra>", showlegend=FALSE)
     well <- d[d$well, , drop=FALSE]
     if (nrow(well) >= 4 && diff(range(well$lat)) > 0) {
       fit <- stats::lm(median_greenup ~ lat, data=well)
@@ -1496,16 +1573,13 @@ server <- function(input, output, session) {
       p <- p %>% plotly::add_trace(x=xs, y=ys, type="scatter", mode="lines", inherit=FALSE,
         line=list(color="#b5481f", width=2, dash="dash"), hoverinfo="skip", showlegend=FALSE)
     }
-    n_grey <- sum(!d$well)
-    ann <- if (n_grey > 0) list(list(text=sprintf("grey = thin green-up coverage (<50%% of plants) or coarse visit cadence (>%dd); %d site%s excluded from the fit", CADENCE_COARSE, n_grey, if (n_grey==1) "" else "s"),
-      x=0, y=1.05, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", font=list(size=10.5, color="#8a988f"))) else list()
-    # sites with no green-up day at all (upper bound or short record) are not drawn;
-    # say how many, so a missing dot reads as withheld, not lost
-    n_np <- if ("greenup_status" %in% names(st)) sum(st$greenup_status %in% c("upper_bound", "short_record", "none")) else 0L
-    if (n_np > 0) ann <- c(ann, list(list(
-      text=sprintf("not plotted: %d site%s (most plants already greening at the first visit, or fewer than three seasons)", n_np, if (n_np == 1) "" else "s"),
-      x=0, y=if (length(ann)) 1.10 else 1.05, xref="paper", yref="paper", showarrow=FALSE, xanchor="left", font=list(size=10.5, color="#8a988f"))))
+    # grey sites, bars, and the sites with no single green-up day that are not
+    # drawn (how many and why, so a missing dot reads as withheld, not lost)
+    lines <- wrap_notes(v$notes)
+    ann <- if (length(lines)) list(list(text=paste(lines, collapse="<br>"), x=0, y=1, xref="paper", yref="paper",
+      showarrow=FALSE, xanchor="left", yanchor="bottom", align="left", font=list(size=10.5, color=muted))) else list()
     p %>% plotly_theme(legend=FALSE) %>% plotly::layout(showlegend=FALSE, annotations=ann,
+      margin=list(l=55, r=30, t=18 + 15 * length(lines), b=44),
       xaxis=list(title="Site latitude (°N)"), yaxis=list(title="Median green-up (day-of-year)"))
   })
   # within-species fit wording, shared by both gradient metrics. rho's interval
@@ -1544,10 +1618,14 @@ server <- function(input, output, session) {
       la_d <- la_all[!lb, , drop = FALSE]
       if (nrow(la_d) < 4) return(NULL)
       la_slope <- unname(stats::coef(stats::lm(median_leaf_active ~ lat, data = la_d))[2])
-      lb_txt <- if (any(lb)) sprintf(" (%d of %d sites left out: their median is a lower bound, at least that many days)", sum(lb), nrow(la_all)) else ""
+      lb_txt <- if (any(lb)) sprintf(" (%d of %d sites left out: their median is a lower bound)", sum(lb), nrow(la_all)) else ""
       ws_txt <- ws_sentence(WS_LEAF, "the latitude slope is %.1f days per degree")
-      srer <- la_all$median_leaf_active[la_all$site == "SRER"]
-      srer_lb <- any(lb[la_all$site == "SRER"])
+      # SRER's own label: "about N days", or "at least {leaf_active_min} days"
+      srer_i <- which(la_all$site == "SRER")
+      srer_lb <- length(srer_i) == 1L && lb[srer_i]
+      srer <- if (length(srer_i) != 1L) NA_real_ else if (srer_lb)
+        (if ("leaf_active_min" %in% names(la_all)) suppressWarnings(as.numeric(la_all$leaf_active_min[srer_i])) else NA_real_)
+        else la_all$median_leaf_active[srer_i]
       srer_txt <- if (length(srer) && is.finite(srer)) sprintf(", and the Sonoran desert at SRER reads %s <b>%d days</b> a year because most of its tagged shrubs are scored in leaf on nearly every visit",
         if (srer_lb) "at least" else "about", round(srer)) else ""
       return(insight_banner("rulers", tone="pine", HTML(sprintf(paste0(
@@ -1571,10 +1649,12 @@ server <- function(input, output, session) {
     # cadence badge: the typical visit interval across the bundled sites + the
     # coarse-cadence count, so the reader knows the gradient's censoring resolution.
     med_cad <- suppressWarnings(stats::median(mvi, na.rm=TRUE)); n_coarse <- sum(mvi > CADENCE_COARSE, na.rm=TRUE)
+    # the sentence is one flex child (a span): as bare text around a <b> it was
+    # three, and a phone laid them out as three narrow columns
     cad_badge <- if (is.finite(med_cad)) div(class="cadence-badge",
       bs_icon("calendar-week"),
-      HTML(sprintf(" sites are visited about every <b>%.0f days</b> on average%s. Onset is interval-censored to that gap, so cross-site onset gaps are approximate.",
-        med_cad, if (n_coarse > 0) sprintf("; %d coarse-cadence site%s (&gt;%dd) are greyed out below", n_coarse, if (n_coarse==1) "" else "s", CADENCE_COARSE) else ""))) else NULL
+      tags$span(HTML(sprintf("Sites are visited about every <b>%.0f days</b> on average%s. Onset is interval-censored to that gap, so cross-site onset gaps are approximate.",
+        med_cad, if (n_coarse > 0) sprintf("; %d coarse-cadence site%s (&gt;%dd) are greyed out below", n_coarse, if (n_coarse==1) "" else "s", CADENCE_COARSE) else "")))) else NULL
     # LEAD with the within-species slope (the confound-controlled read the app
     # already computes in the secondary panel); demote the network slope to the
     # coarse echo it is. Falls back to the network read if no species spans enough
@@ -1618,8 +1698,9 @@ server <- function(input, output, session) {
       dom <- range(d$la, na.rm=TRUE); if (!all(is.finite(dom)) || diff(dom) == 0) dom <- c(min(d$la,na.rm=TRUE)-1, max(d$la,na.rm=TRUE)+1)
       pal <- leaflet::colorNumeric("YlGn", domain = dom, na.color = "#c4c0b2")
       base <- ifelse(d$short, "#c4c0b2", pal(d$la))
+      # "N days", or "at least {leaf_active_min} days" where the value is a lower bound
       d$hov <- paste0("<b>", sp, "</b> @ ", d$site, "<br>lat ", sprintf("%.1f", d$lat), "°N · ",
-        ifelse(d$lb, sprintf("at least %d days", as.integer(round(d$la))), sprintf("%d days", as.integer(round(d$la)))),
+        leaf_label_vec(d$la, d$lb, if ("leaf_active_min" %in% names(d)) d$leaf_active_min else NA_real_, none = "a lower bound, days not stored"),
         " a year (n=", d$n_ind, " plants)",
         ifelse(d$lb, paste0("<br>open marker: spans run into the year's first or last visit",
                             if (lb_out) "; left out of the within-species fit" else ""), ""),
@@ -1684,16 +1765,20 @@ server <- function(input, output, session) {
       div(class="about-card", h4(bs_icon("flower1"), " Green-up, carefully"),
         p(tags$b("Green-up"), " is a plant's first ", tags$b("bud-break"), " of the year. Drought-deciduous shrubs have no bud-break stage in NEON's protocol, so for them it is the first new ", tags$b("Young leaves"), "."),
         p("A 'yes' that was already 'yes' at the plant's last December visit is leaves carried over from last year, not a new green-up."),
+        p("A site's green-up day is the ", tags$b("median over its species, each counted once"), sprintf(
+          ". A species counts when %d or more of its plants have a green-up, seen in %d or more calendar years. Where fewer than half of those species start within %d days of that median%s, no single day is shown, only where the species' own days lie.",
+          SPECIES_MIN_PLANTS, SPECIES_MIN_YEARS, as.integer(SPECIES_NEAR_DAYS),
+          { ss <- spread_sites(); if (length(ss)) sprintf(" (%s)", and_list(ss)) else "" })),
         p("When some plants were already greening at the first visit of the year, the median is shown as a ", tags$b("range"), " or as ", tags$b("\"day N or earlier\""), ", because the true onset came before anyone looked."),
-        p("Years visited less than usual (such as 2020) and sites with fewer than three seasons are left out of medians and trends."),
+        p(sprintf("Years visited less than usual (such as 2020) and sites with fewer than three seasons are left out of medians and trends. So is a plant's year when its green-up stage went unrecorded for more than %d days before the first 'yes'.", as.integer(PHASE_GAP_DAYS))),
         p(tags$b("This app cannot:")),
         tags$ul(
           tags$li("give a calendar-year green-up for evergreens, cacti or annuals that sprout with autumn rain;"),
           tags$li("treat a Young-leaves green-up as the same day-for-day event as bud-break;"),
           tags$li("read a green-up range as a confidence interval: it bounds visit spacing and censoring, not sampling error;"),
-          tags$li("give a single green-up day where most plants were already greening at the first visit, or any green-up from fewer than three seasons;"),
-          tags$li("read \"at least N days\" of leaf-active as the full leaf period: those spans run into the year's first or last visit, so the true period is longer;"),
-          tags$li("give a trend direction that flips depending on how the censoring-heavy points are treated, or that is not confirmed once each species is compared only with its own other years (no direction is claimed for those);"),
+          tags$li("give a single green-up day where most plants were already greening at the first visit or where the species do not share a season, or any green-up from fewer than three seasons;"),
+          tags$li("read \"at least N days\" of leaf-active as the full leaf period: N is the span the visits prove, and those spans run into the year's first or last visit, so the true period is longer;"),
+          tags$li("give a trend direction that changes when the left-out points are put back or when any single year is left out (no direction is claimed for those);"),
           tags$li("fit a leaf-active slope through lower-bound sites: they are drawn open and left out."))),
       div(class="about-card", h4(bs_icon("graph-down-arrow"), " Why it matters"),
         p("Green-up and bloom timing can respond to climate and can alter overlap with pollinators or migrating birds. This app exposes timing and support; it does not estimate those drivers, causal effects, or species mismatches."),
@@ -1732,10 +1817,9 @@ server <- function(input, output, session) {
   # instant (loads from the bundle) and lands the user on the Overview tab.
   # =========================================================================
   doy_lab <- function(d) ifelse(is.finite(d), sprintf("%s (%s)", d, doy_to_month(d)), "n/a")
-  # leaf_active is a COUNT of days a plant carries leaves per year (distinct
-  # leaf-weeks x 7), NOT a day-of-year. It must read as a duration ("110 days"),
-  # never as a calendar date (doy_to_month would turn 110 into a fake "Apr 20").
-  days_lab <- function(d) ifelse(is.finite(d), sprintf("%s days", round(d)), "n/a")
+  # leaf_active is a COUNT of days a plant carries leaves per year, NOT a
+  # day-of-year. It reads as a duration ("110 days", leaf_label_vec), never as a
+  # calendar date (doy_to_month would turn 110 into a fake "Apr 20").
   # a per-row "Go to site →" button: sets input$searchGo to the site code.
   go_btn <- function(codes) vapply(codes, function(cd) as.character(
     tags$button(class = "sp-btn sp-go search-go-btn", type = "button",
@@ -1785,9 +1869,10 @@ server <- function(input, output, session) {
       Site = sprintf("<b>%s</b> · %s", d$site, htmltools::htmlEscape(d$name %||% d$site)),
       State = d$state,
       `Green-up day` = vapply(d$greenup, doy_lab, character(1)),
-      `Days carrying leaves` = ifelse(if ("leaf_active_lower_bound" %in% names(d)) d$leaf_active_lower_bound %in% TRUE else FALSE,
-        ifelse(is.finite(d$leaf_active), sprintf("at least %d days", as.integer(round(d$leaf_active))), "n/a"),
-        vapply(d$leaf_active, days_lab, character(1))),
+      # "N days", or "at least {leaf_active_min} days" for a lower bound
+      `Days carrying leaves` = leaf_label_vec(d$leaf_active,
+        if ("leaf_active_lower_bound" %in% names(d)) d$leaf_active_lower_bound else FALSE,
+        if ("leaf_active_min" %in% names(d)) d$leaf_active_min else NA_real_),
       Plants = d$n_ind,
       Years = ifelse(is.na(d$year_min), "n/a", ifelse(d$year_min == d$year_max,
         as.character(d$year_min), sprintf("%s–%s", d$year_min, d$year_max))),

@@ -120,7 +120,12 @@ site_table <- if (length(BUNDLED)) {
                       "greenup_first_roster","greenup_first_n_species","greenup_later_roster","greenup_later_n_species",
                       "leaf_active_hi","leaf_active_status","leaf_edge_share","uncertain_share",
                       "leaf_active_min","greenup_species_q1","greenup_species_q3","greenup_species_min",
-                      "greenup_species_max","greenup_species_near"), names(SITE_INDEX))
+                      "greenup_species_max","greenup_species_near",
+                      # the votes behind the day and how far it moves with one year or
+                      # one species left out (scripts/headline_rules.md sections 6, 8, 8c)
+                      "greenup_species_raw","greenup_n_plants","greenup_n_species_short",
+                      "greenup_loyo_lo","greenup_loyo_hi","greenup_loso_lo","greenup_loso_hi",
+                      "leaf_n_plants","leaf_loyo_lo","leaf_loyo_hi"), names(SITE_INDEX))
   cbind(m, SITE_INDEX[match(m$site, SITE_INDEX$site), want, drop = FALSE])
 } else neon_sites[0, ]
 
