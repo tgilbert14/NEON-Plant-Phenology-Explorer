@@ -5,17 +5,26 @@
 > current after every review or ship. Depth: `README.md`, `DEPLOY.md`,
 > `docs/BUILD-TEST-HANDOFF.md`, `docs/DRIVER-KNOWLEDGE-PACKAGE.md`.
 
-**Last updated:** 2026-12-04, on PR #14 (branch `fix/phenology-audit-12-13`), which
-closes the 2026-10-18 suite audit findings for this repo and carries hk's follow-ups.
-It now contains `master` as of 2026-12-04 (the suite `check` and `live` workflows,
-`ci/`, the December README and the MIT license). Not yet merged or deployed.
+**Last updated:** 2026-12-05. PR #14 (the corrected green-up and leaf-active
+estimand) merged at 06:19 UTC as `790b4be`, and PR #20 (the sampling-effort pass)
+at 14:31 UTC as `5932262`. Both passed `check` and `live`. PR #22 (the climate
+driver card in the Onset Lab) merged at 15:53 UTC as `9dbeb6d`.
 
 ## Stage
-- Live app and Pages cover are the pre-#14 release (`master`). PR #14 carries the
-  corrected and bracketed green-up and leaf-active estimand, the PDF report, deep
-  links, the shell and copy fixes, provenance, the independent headline oracle,
-  deterministic bundles and the pipeline signals. Tim merges; the post-merge
-  refresh then reproduces the bundles from raw NEON on the review branch.
+- `master` is `9dbeb6d`. PR #14 closed the 2026-10-18 suite audit
+  findings for this repo and carried hk's follow-ups: the bracketed green-up and
+  leaf-active estimand, the PDF report, deep links, the shell and copy fixes,
+  provenance, the independent headline oracle and deterministic bundles.
+- PR #20 made the site green-up day species-equal (rule sheet section 6: the
+  median over species with 3 or more plants, each counted once), because NEON
+  replaced most of the watched plants partway through the record. It also added
+  the "How this site was sampled" view (`R/sampling_notes.R`), the roster marks
+  on the trend charts, and `data/annual_signals.rds` for the Response Atlas.
+  Against `790b4be`, 34 of 46 site green-up headlines changed (SRER "73 to 91"
+  to "50 to 72", DSNY 51 to 28, WOOD "86 or earlier" to 126, WREF 138 to 116).
+- In progress on branch `method/2026-12-review-items`: the items deferred from the
+  2026-12-04 iris and hk reviews (listed below), re-derived on the species-equal
+  rule.
 
 ## Shipped in PR #14 (do not re-flag as missing)
 - **Green-up:**
@@ -66,20 +75,25 @@ It now contains `master` as of 2026-12-04 (the suite `check` and `live` workflow
     than the pinned one.
 
 ## Post-merge steps
-1. Promote nothing by hand: the merge commit's `check` must pass.
-2. Do not merge a refresh candidate that was built before this merge: its bundles
-   were built with the old method and would conflict with, or undo, the ones
-   here. Dispatch `refresh-data.yml` with `skip_download=false` from the new
-   `master`, then review and merge the candidate it publishes. It should reproduce the bundles; review
-   its `inds` diff, because the identity-row rule (latest editedDate wins) first
-   acts on raw data there.
-3. Set `CARTO_BASEMAP_KEY` on the Connect content and republish if the Light map
-   still shows the Esri grey canvas.
-4. Confirm Connect deploys the merge: the `live` workflow waits for
-   `<meta name="neon-app-revision">` to equal the md5 of the merged
-   `manifest.json`.
-5. Retake the README screenshots in `assets/`: they were taken on `master` and
-   show the old green-up numbers.
+1. Done: `check` and `live` passed on both merge commits, so Connect serves the
+   merged files (`live` waits for `<meta name="neon-app-revision">` to equal the
+   md5 of the merged `manifest.json`).
+2. Done: the README screenshots in `assets/` were retaken from `5932262`, and
+   again from `9dbeb6d` after PR #22 (only the Onset Lab image differed).
+   `node scripts/readme_shots.mjs` retakes all eleven from a running app; run it
+   again whenever a headline number moves.
+3. Open: a refresh candidate is safe to merge only if it was built from the
+   `master` it merges into. One built before a method merge carries the old
+   summaries and indexes and would undo them. The scheduled run of
+   2026-12-05 (47524643428) started from `790b4be`, rebuilt all 46 bundles, the
+   indexes, the demo bundle and `manifest.json` from raw NEON, and matched
+   `790b4be` byte for byte (51 files). Its publisher then refused, because
+   `master` had moved to `5932262`, so no December candidate exists and there is
+   nothing to merge. The review branch still holds the 2026-11-07 candidate
+   `e5c7546`, built before PR #14: never merge it. The next scheduled run
+   replaces it.
+4. Open: set `CARTO_BASEMAP_KEY` on the Connect content and republish if the
+   Light map still shows the Esri grey canvas.
 
 ## Deliberately deferred / non-goals
 - **PUUM (Pu'u Maka'ala, Hawaii).** NEON has released plant phenology for PUUM, but it
@@ -132,11 +146,13 @@ It now contains `master` as of 2026-12-04 (the suite `check` and `live` workflow
 
 ## Owner decisions open
 - PUUM: include or exclude (above).
-- Branch protection on `master` (a ruleset requiring the `check` workflow).
+- Done 2026-12-05: ruleset `master requires check` (id 28818545). `check` is
+  required, force pushes and deletion are blocked, and a repository admin can
+  bypass only from a pull request page.
 - Whether `refresh-data.yml` should open a refresh-ready issue and pin
   neonUtilities, as the October branch did (above).
 - `CARTO_BASEMAP_KEY` on the Connect content.
-- Which of the 2026-12-04 review items above to adopt (MOAB and LAJA first: they
-  change a headline).
+- Decided 2026-12-05: adopt the 2026-12-04 review items. They are being built on
+  `method/2026-12-review-items`, and the owner merges after reading its table.
 - Deleting merged branches (`delete_branch_on_merge` is off; 6 of 7 non-default
   branches were merged at the audit).
