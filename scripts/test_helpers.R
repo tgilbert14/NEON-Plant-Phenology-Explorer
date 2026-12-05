@@ -434,7 +434,7 @@ check(v_up$verdict == "up" && r3(v_up$slope) == 2 && r3(v_up$lo) == 1.717 && r3(
       "fit W recovers a shared 2-day shift, widens when the species swap, and needs linked years")
 check(identical(trend_sentence(v_mix, "green-up"),
                 paste("Across 6 years (1 to 2 species a year), with each species compared with itself, green-up",
-                      "shows no detectable shift (0.1 days/yr, 95% interval -0.3 to 0.5).")) &&
+                      "showed no detectable shift (0.1 days/yr, 95% interval -0.3 to 0.5).")) &&
         identical(trend_sentence(v_up, "green-up", "later"),
                   paste("Across 8 years (2 to 2 species a year), with each species compared with itself, green-up",
                         "changed 2.0 days/yr later (95% interval 1.7 to 2.3).")) &&
@@ -443,7 +443,7 @@ check(identical(trend_sentence(v_mix, "green-up"),
         identical(trend_sentence(list(verdict = "none", slope = -0.04, lo = -0.5, hi = 0.4, ny = 6L, species_min = 1L,
                                       species_max = 2L), "green-up") ,
                   paste("Across 6 years (1 to 2 species a year), with each species compared with itself, green-up",
-                        "shows no detectable shift (0.0 days/yr, 95% interval -0.5 to 0.4).")),
+                        "showed no detectable shift (0.0 days/yr, 95% interval -0.5 to 0.4).")),
       "trend sentences print W's numbers to 0.1 and never -0.0")
 
 # 5. Leaf spans with the year-boundary bridge.
@@ -901,6 +901,190 @@ abby_v2 <- trend_verdict(abby_shift)
 check(abs(abby_v$slope - 1.662988) < 1e-6 && abs(abby_v2$slope - 3.662988) < 1e-6 &&
         abs((abby_v$hi - abby_v$lo) - 7.577553) < 1e-6 && abs((abby_v2$hi - abby_v2$lo) - 7.577553) < 1e-6,
       "adding 2 days a year to every ABBY point moves W's slope by exactly 2 and leaves its interval width")
+
+# ---- words on screen (scripts/headline_rules.md sections 6, 7, 8c, 9, 11, 12) ----
+# The hero tile, the line under it, the leave-one-out sentences, the "at least"
+# labels, the trend banner, the latitude view and the export lists are pure
+# functions, so every screen, the PDF and the CSV print one wording.
+tile <- function(r) greenup_tile(r$greenup_status, r$median_greenup, r$greenup_lo, r$greenup_hi, r$greenup_n_species,
+                                 r$greenup_species_q1, r$greenup_species_q3, r$greenup_species_min, r$greenup_species_max)
+note <- function(r) greenup_note(r$greenup_status, r$greenup_lo, r$greenup_hi, r$greenup_n_species, r$greenup_n_plants,
+                                 r$greenup_n_species_short, r$greenup_species_q1, r$greenup_species_q3,
+                                 r$greenup_species_min, r$greenup_species_max)
+gloo <- function(r) greenup_loo_sentence(r$greenup_status, r$greenup_species_raw, r$greenup_hi, r$greenup_loyo_lo,
+                                         r$greenup_loyo_hi, r$greenup_loso_lo, r$greenup_loso_hi)
+lloo <- function(r) leaf_loo_sentence(r$median_leaf_active, r$leaf_loyo_lo, r$leaf_loyo_hi)
+llab <- function(r) leaf_label(r$median_leaf_active, r$leaf_active_status, r$leaf_active_min)
+vl <- function(x) x[c("value", "label")]
+check(identical(greenup_tile("point", 116, 114, 118), list(value = "116", label = "median green-up (day-of-year)", number = 116L)) &&
+        identical(vl(greenup_tile("range", 82, 66, 86)), list(value = "66 to 86", label = "median green-up (day-of-year range)")) &&
+        is.na(greenup_tile("range", 82, 66, 86)$number) &&
+        identical(vl(greenup_tile("upper_bound", NA, NA, 74)), list(value = "74 or earlier", label = "median green-up (day-of-year, upper bound)")) &&
+        identical(vl(greenup_tile("species_spread", n_species = 12L, q1 = 22, q3 = 90, sp_min = 6, sp_max = 216)),
+                  list(value = "Day 22 to 90", label = "half the species")) &&
+        identical(vl(greenup_tile("species_spread", n_species = 8L, q1 = 40, q3 = 60, sp_min = 10, sp_max = 200)),
+                  list(value = "Day 40 to 60", label = "half the species")) &&
+        identical(vl(greenup_tile("species_spread", n_species = 7L, q1 = 40, q3 = 60, sp_min = 10, sp_max = 200)),
+                  list(value = "Day 10 to 200", label = "the 7 species")) &&
+        identical(greenup_tile("short_record")$value, "n/a") && identical(greenup_tile("species_spread")$value, "n/a") &&
+        identical(greenup_tile("point", NA)$value, "n/a"),
+      "green-up tile: a day, a range, an upper bound, or where the species lie (all of them under 8 voters)")
+check(identical(greenup_voters_txt(19L, 199L, 0L), "19 species (199 plants)") &&
+        identical(greenup_voters_txt(20L, 220L, 17L), "20 species, 17 of them with only two seasons (220 plants)") &&
+        identical(greenup_voters_txt(3L, 9L, 3L), "3 species, all with only two seasons (9 plants)") &&
+        identical(greenup_voters_txt(1L, 1L, NA), "1 species (1 plant)") &&
+        identical(greenup_voters_txt(12L), "12 species") && identical(greenup_voters_txt(NA), "") &&
+        identical(greenup_spread_txt(19L, 106, 120, 60, 150), "Half the species: day 106 to 120.") &&
+        identical(greenup_spread_txt(4L, 40, 70, 36, 72), "The 4 species: day 36 to 72.") &&
+        identical(greenup_spread_txt(9L, 100, 100, 90, 140), "Half the species: day 100.") &&
+        identical(greenup_spread_txt(1L, 100, 100, 100, 100), "") && identical(greenup_spread_txt(12L), "") &&
+        identical(and_list(c("JORN", "LAJA", "SRER")), "JORN, LAJA and SRER") && identical(and_list("SRER"), "SRER"),
+      "the votes behind a green-up day: species, plants, how many species rest on two seasons, and where the species lie")
+check(identical(greenup_note("point", 114, 118, 19L, 199L, 0L, 106, 120, 60, 150),
+                "Median over 19 species (199 plants). Half the species: day 106 to 120.") &&
+        identical(greenup_note("point", 50, 60, 4L, 46L, 0L, 40, 70, 36, 72),
+                  "Median over 4 species (46 plants). The 4 species: day 36 to 72.") &&
+        identical(greenup_note("range", 62, 108, 5L, 115L, 2L, 90, 120, 86, 155),
+                  "Median over 5 species, 2 of them with only two seasons (115 plants). It lies between day 62 and day 108.") &&
+        identical(greenup_note("upper_bound", NA, 74, 8L, 139L, 2L, 40, 80, 30, 90),
+                  "Most plants were already greening at the first visit. Median over 8 species, 2 of them with only two seasons (139 plants).") &&
+        identical(greenup_note("species_spread", NA, NA, 12L, 140L, 1L, 22, 90, 6, 216),
+                  "No single green-up day: the 12 species start from day 6 to day 216. 1 of them has only two seasons.") &&
+        identical(greenup_note("species_spread", NA, NA, 9L, 57L, 0L, 149, 196, 100, 234),
+                  "No single green-up day: the 9 species start from day 100 to day 234.") &&
+        identical(greenup_note("species_spread", NA, NA, 5L, 40L, 5L, 50, 90, 20, 200),
+                  "No single green-up day for the 5 species. All of them have only two seasons.") &&
+        identical(greenup_note("species_spread", NA, NA, 7L, 60L, 2L, 50, 90, 20, 200),
+                  "No single green-up day for the 7 species. 2 of them have only two seasons.") &&
+        identical(greenup_note("point"), "Each species counts once in the median.") &&
+        is.null(greenup_note("short_record")) && is.null(greenup_note("none")),
+      "the line under the tile: votes and spread beside a point, the bounds beside a range, no spread beside a bound, and no day for a spread site")
+check(identical(loo_days(100, c(98, 103, NA)), 3L) && is.na(loo_days(NA, c(1, 2))) && is.na(loo_days(100, c(NA, NA))) &&
+        identical(greenup_loo_days("point", 116, 118, 115, 117, 114, 118), 2L) &&
+        identical(greenup_loo_days("upper_bound", 60, 74, 70, 94, 72, 80), 20L) &&
+        is.na(greenup_loo_days("species_spread", 68, NA, 60, 84, 52, 70)) && is.na(greenup_loo_days("short_record")) &&
+        identical(greenup_loo_sentence("point", 116, 118, 115, 117, 114, 118),
+                  "Leaving out any one year or any one species moves this day by up to 2 days.") &&
+        identical(greenup_loo_sentence("range", 82, 86, 80, 88, 79, 83),
+                  "Leaving out any one year or any one species moves the median by up to 6 days.") &&
+        identical(greenup_loo_sentence("upper_bound", 60, 74, 70, 94, 72, 80),
+                  "Leaving out any one year or any one species moves this bound by up to 20 days.") &&
+        identical(greenup_loo_sentence("upper_bound", 60, 74, 74, 74, NA, NA), "Leaving out any one year does not move this bound.") &&
+        identical(greenup_loo_sentence("point", 100, 101, 99, 101, NA, NA), "Leaving out any one year moves this day by up to 1 day.") &&
+        identical(greenup_loo_sentence("point", 100, 101, NA, NA, 100, 100), "Leaving out any one species does not move this day.") &&
+        is.na(greenup_loo_sentence("species_spread", 68, NA, 60, 84, 52, 70)) && is.na(greenup_loo_sentence("point", 100, 101)) &&
+        identical(leaf_loo_sentence(358, 306, 361), "Leaving out any one year moves the leaf-active median by up to 52 days.") &&
+        identical(leaf_loo_sentence(200, 200, 200), "Leaving out any one year does not move the leaf-active median.") &&
+        is.na(leaf_loo_sentence(NA, 1, 2)) && is.na(leaf_loo_sentence(200)),
+      "leave-one-out sentences: the largest move from the anchor (hi for an upper bound, named 'this bound'), only the refits that exist, none where no day is shown")
+check(identical(leaf_label_vec(c(100, 336, NA, 200), c(TRUE, TRUE, FALSE, FALSE), c(81, 322, NA, 190)),
+                c("at least 81 days", "at least 322 days", "n/a", "200 days")) &&
+        identical(leaf_label_vec(120, TRUE, NA), "n/a") && identical(leaf_label_vec(120.4, NA, 100), "120 days") &&
+        identical(leaf_label_vec(c(90, 300), c(TRUE, FALSE), c(60, 280), unit = "d", sep = ""), c("at least 60d", "300d")) &&
+        identical(leaf_label_vec(NA, TRUE, 5, none = "not yet recorded"), "not yet recorded") &&
+        identical(leaf_label_vec(numeric(0), logical(0), numeric(0)), character(0)),
+      "an 'at least' leaf label prints leaf_active_min for a column of plants, plots or species, and no number without one")
+onaq_lab <- leaf_label_vec(onaq_is$leaf_active, onaq_is$leaf_active_lower_bound, onaq_is$leaf_active_min)
+onaq_lb <- which(onaq_is$leaf_active_lower_bound %in% TRUE)
+check(length(onaq_lb) > 0L && !any(onaq_lab[onaq_lb] == "n/a") &&
+        identical(onaq_lab[onaq_lb], sprintf("at least %d days", as.integer(round(onaq_is$leaf_active_min[onaq_lb])))) &&
+        any(onaq_is$leaf_active_min[onaq_lb] < onaq_is$leaf_active[onaq_lb]),
+      sprintf("ONAQ plants: all %d 'at least' labels print the span the visits prove, below the midpoint value", length(onaq_lb)))
+v_zero <- utils::modifyList(v_short, list(ny = 0L)); v_one <- utils::modifyList(v_short, list(ny = 1L))
+check(identical(trend_sentence(ornl, "green-up"),
+                paste("Across 8 years (2 to 20 species a year), with each species compared with itself, green-up changed",
+                      "-1.4 days/yr (95% interval -2.8 to just below 0), but the interval reaches zero when a single year is",
+                      "left out (0 of 8 hold), so no direction is claimed.")) &&
+        grepl("leaf-active days showed no detectable shift (-9.5 days/yr, 95% interval -37.3 to 18.4).",
+              trend_sentence(cper, "leaf-active days"), fixed = TRUE) &&
+        grepl("(-1.6 days/yr, 95% interval -3.1 to just above 0).", trend_sentence(list(verdict = "none", slope = -1.6, lo = -3.1,
+              hi = 0.03, ny = 8L, species_min = 3L, species_max = 20L), "green-up"), fixed = TRUE) &&
+        grepl("(1.0 days/yr, 95% interval 0.0 to 2.0).", trend_sentence(list(verdict = "none", slope = 1, lo = 0, hi = 2, ny = 8L,
+              species_min = 3L, species_max = 20L), "green-up"), fixed = TRUE) &&
+        identical(trend_sentence(v_zero, "leaf-active days"), "No year here can be compared within species; about 6 are needed.") &&
+        identical(trend_sentence(v_one, "green-up"), "Only 1 year here can be compared within species; about 6 are needed."),
+      "trend banner: past tense, an interval bound that rounds to zero keeps its side (ORNL), and 0 or 1 year reads as a sentence")
+onaq_row <- site_row("ONAQ"); laja_row <- site_row("LAJA"); blan_row <- site_row("BLAN")
+check(identical(vl(tile(srer)), list(value = "Day 22 to 90", label = "half the species")) &&
+        identical(note(srer), "No single green-up day: the 12 species start from day 6 to day 216. 1 of them has only two seasons.") &&
+        is.na(gloo(srer)) && identical(llab(srer), "358 days") &&
+        identical(lloo(srer), "Leaving out any one year moves the leaf-active median by up to 52 days.") &&
+        identical(vl(tile(laja_row)), list(value = "Day 149 to 196", label = "half the species")) &&
+        identical(note(laja_row), "No single green-up day: the 9 species start from day 100 to day 234.") &&
+        identical(llab(laja_row), "at least 322 days"),
+      "SRER and LAJA show where their species lie and no single day; LAJA's leaf label prints the 322 days the visits prove")
+check(identical(tile(harv)$value, "116") &&
+        identical(note(harv), "Median over 19 species (199 plants). Half the species: day 106 to 120.") &&
+        identical(gloo(harv), "Leaving out any one year or any one species moves this day by up to 2 days.") &&
+        identical(note(tree), "Median over 19 species, 16 of them with only two seasons (178 plants). Half the species: day 94 to 126.") &&
+        identical(tile(onaq_row)$value, "74 or earlier") &&
+        identical(note(onaq_row), "Most plants were already greening at the first visit. Median over 8 species, 2 of them with only two seasons (139 plants).") &&
+        identical(gloo(onaq_row), "Leaving out any one year or any one species moves this bound by up to 20 days.") &&
+        identical(llab(onaq_row), "at least 81 days") &&
+        identical(tile(blan_row)$value, "66 to 86") &&
+        identical(note(blan_row), "Median over 19 species, 2 of them with only two seasons (179 plants). It lies between day 66 and day 86.") &&
+        identical(gloo(blan_row), "Leaving out any one year or any one species moves the median by up to 6 days."),
+      "HARV, TREE, ONAQ and BLAN: the line under the tile and the leave-one-out sentence print the sheet's numbers")
+# Every site of the committed index: a tile, a line and a label that are whole
+# sentences with their numbers (no "n/a", "NA" or dash where a number belongs).
+idx <- as.data.frame(readRDS(file.path(root, "data", "site_index.rds")))
+shown <- unlist(lapply(seq_len(nrow(idx)), function(i) {
+  r <- idx[i, ]; has_day <- r$greenup_status %in% c("point", "range", "upper_bound")
+  c(if (has_day || r$greenup_status %in% "species_spread") c(tile(r)$value, tile(r)$label, note(r)),
+    if (has_day && any(is.finite(c(r$greenup_loyo_lo, r$greenup_loyo_hi, r$greenup_loso_lo, r$greenup_loso_hi)))) gloo(r),
+    if (is.finite(r$median_leaf_active)) llab(r),
+    if (is.finite(r$median_leaf_active) && any(is.finite(c(r$leaf_loyo_lo, r$leaf_loyo_hi)))) lloo(r))
+}))
+check(length(shown) >= 4L * sum(idx$greenup_status %in% c("point", "range", "upper_bound")) && !anyNA(shown) &&
+        !any(grepl("\\bNA\\b|n/a|NaN|Inf|—", shown)) &&
+        all(vapply(which(idx$greenup_status %in% "species_spread"), function(i) grepl("^Day [0-9]+ to [0-9]+$", tile(idx[i, ])$value), logical(1))),
+      sprintf("site index: all %d tiles, lines, labels and leave-one-out sentences carry their numbers", length(shown)))
+# Section 11. The latitude view: a range site keeps its marker at the median,
+# carries a bar from lo to hi and stays in the fit; a site with no single day is
+# not drawn and is counted by reason.
+lat_fx <- tibble(site = c("AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG", "HHH"), lat = c(30, 35, 40, 45, 50, 33, 38, 42),
+  median_greenup = c(60, 82, 100, 120, 140, NA, NA, NA), greenup_lo = c(58, 66, 98, 118, 139, NA, NA, NA),
+  greenup_hi = c(62, 86, 102, 122, 141, NA, 74, NA),
+  greenup_status = c("point", "range", "point", "point", "point", "species_spread", "upper_bound", "short_record"),
+  gu_share = c(0.9, 0.9, 0.3, 0.9, 0.9, 0.6, 0.9, NA), median_visit_interval = c(7, 7, 7, 14, 7, 7, 7, 7),
+  greenup_n_species = c(20, 19, 5, 20, 20, 12, 8, NA), n_species = 25L)
+lv <- latitude_greenup_view(lat_fx, discontinued = "HHH", cadence_coarse = 10)
+check(identical(lv$sites$site, c("AAA", "BBB", "CCC", "DDD", "EEE")) &&
+        identical(lv$sites$rng, c(FALSE, TRUE, FALSE, FALSE, FALSE)) && lv$sites$glo[2] == 66 && lv$sites$ghi[2] == 86 &&
+        lv$sites$median_greenup[2] == 82 && identical(lv$sites$well, c(TRUE, TRUE, FALSE, FALSE, TRUE)) &&
+        identical(lv$sites$day_txt[1:2], c("green-up day 60 (20 species)", "green-up day 66 to 86, median day 82 (19 species)")) &&
+        lv$n_bar == 1L && lv$n_grey == 2L && lv$n_spread == 1L && lv$n_upper == 1L && lv$n_short == 1L && lv$n_not_plotted == 3L &&
+        identical(lv$notes[2], "bar: the days the median lies between (1 site, kept in the fit)") &&
+        identical(lv$notes[3], paste("not plotted: 3 sites with no single green-up day (1 whose species do not share a season;",
+                                     "1 where most plants were already greening at the first visit; 1 with fewer than three seasons)")),
+      "latitude view: a range site carries a bar from lo to hi and stays in the fit; sites with no single day are counted by reason")
+source(file.path(root, "R", "sampling_notes.R"))
+lvr <- latitude_greenup_view(idx, DISCONTINUED_SITES, 10)
+no_day <- idx$site[idx$greenup_status %in% c("species_spread", "upper_bound", "short_record", "none")]
+check(nrow(lvr$sites) + lvr$n_not_plotted == nrow(idx) && !any(no_day %in% lvr$sites$site) &&
+        setequal(lvr$sites$site[lvr$sites$rng], idx$site[idx$greenup_status %in% "range"]) && lvr$n_bar > 0L &&
+        all(lvr$sites$well[lvr$sites$rng]) && all(lvr$sites$glo[lvr$sites$rng] <= lvr$sites$median_greenup[lvr$sites$rng]) &&
+        all(lvr$sites$median_greenup[lvr$sites$rng] <= lvr$sites$ghi[lvr$sites$rng]) &&
+        all(c("SRER", "JORN", "LAJA") %in% idx$site[idx$greenup_status %in% "species_spread"]),
+      sprintf("latitude view on the site index: %d sites drawn, %d with a bar and in the fit, %d not plotted",
+              nrow(lvr$sites), lvr$n_bar, lvr$n_not_plotted))
+# Section 12 and the zip: the three export columns, the backfill list, the README
+# and a codebook row for every column of the onsets file.
+source(file.path(root, "R", "codebook.R"))
+cb <- phe_codebook_csv("HARV", "test")
+flags3 <- c("greenup_phase_gap", "flower_left_censored", "leaf_active_min")
+readme <- phe_bundle_readme("SRER", "test", spread = c("JORN", "LAJA", "SRER"), generated = as.Date("2026-12-05"))
+check(all(flags3 %in% ONSET_EXPORT_COLS) && all(flags3 %in% names(harv_ko)) &&
+        setequal(ONSET_EXPORT_COLS, cb$column[cb$table == "onsets"]) && !anyDuplicated(ONSET_EXPORT_COLS) &&
+        !length(setdiff(ONSET_EXPORT_COLS, c(names(harv_ko), "scientificName", "growthForm", "roster",
+                                             "greenup_last_no_date", "greenup_interval_days"))) &&
+        all(c("leaf_active_min", "greenup_upper_bound", "flower_lc_years", "flower_upper_bound") %in% IND_SUMMARY_EXPORT_COLS) &&
+        all(IND_SUMMARY_EXPORT_COLS %in% names(onaq_is)) &&
+        all(IND_SUMMARY_EXPORT_COLS %in% cb$column[cb$table == "individual_summary"]) &&
+        all(vapply(c("greenup_phase_gap = TRUE", "flower_left_censored = already flowering", "leaf_active_min = the span the visits prove"),
+                   function(x) any(grepl(x, readme, fixed = TRUE)), logical(1))) &&
+        any(grepl("(JORN, LAJA and SRER) the app shows no single day", readme, fixed = TRUE)),
+      "exports: the onsets file, the backfill list and the zip README carry greenup_phase_gap, flower_left_censored and leaf_active_min, each with a codebook row")
 
 # ---- the site's stated climate driver (R/climate.R) --------------------------
 source("R/climate.R")
