@@ -1,6 +1,6 @@
 name: Propose NEON plant-phenology refresh
 
-# R 4.1.1 fetches into an empty raw staging area. A separate pinned R 4.5.2
+# R 4.5.2 fetches into an empty raw staging area. A separate pinned R 4.5.2
 # validator builds all 46 bundles, indexes, tests, manifest, and offline app. Only
 # the final job can write, and it publishes a review branch, never master.
 
@@ -104,8 +104,8 @@ jobs:
     permissions:
       contents: read
     env:
-      RSPM: https://packagemanager.posit.co/cran/__linux__/jammy/2024-12-31
-      RENV_CONFIG_REPOS_OVERRIDE: https://packagemanager.posit.co/cran/__linux__/jammy/2024-12-31
+      RSPM: https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15
+      RENV_CONFIG_REPOS_OVERRIDE: https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -113,15 +113,17 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      # neonUtilities::loadByProduct is isolated to the proven fetch runtime. The
-      # deployed app and validator remain R 4.5.2 and never install neonUtilities.
-      # No `cran:` snapshot here yet: the 2024-12-31 lane holds neonUtilities 2.4.3,
-      # older than the token-aware 4.x (suite floor 4.0.1), so this job still gets
-      # it from live CRAN. Moving it to a dated lane is an open decision.
+      # Same runtime and dated snapshot as the build job and the rest of the suite.
+      # The old R 4.1.1 lane had no snapshot and leaned on a package cache: on a
+      # cache miss pak can only resolve neonUtilities 2.4.3 there, below the token
+      # floor, because neonUtilities 4.x imports duckdb and duckdbfs, which need
+      # R 4.2 or newer. Plant Diversity's refresh failed that way on 2026-12-05.
+      # The deployed app and validator never install neonUtilities.
       - uses: r-lib/actions/setup-r@d3c5be51b12e724e68f33216ca3c148b66d5f0b6 # v2
         with:
-          r-version: '4.1.1'
+          r-version: '4.5.2'
           use-public-rspm: false
+          cran: https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15
 
       - name: Install fetch-only dependencies
         uses: r-lib/actions/setup-r-dependencies@d3c5be51b12e724e68f33216ca3c148b66d5f0b6 # v2
@@ -129,9 +131,12 @@ jobs:
           packages: neonUtilities, dplyr, tibble, tidyr, stringr, RColorBrewer
           pak-version: stable
           dependencies: '"hard"'
-          cache-version: plant-phenology-fetch-r411-2024-12-31-v1
+          cache-version: plant-phenology-fetch-r452-2026-07-15-v1
           install-pandoc: 'false'
           install-quarto: 'false'
+
+      - name: Require the neonUtilities token-auth floor
+        run: Rscript -e 'stopifnot(packageVersion("neonUtilities") >= "4.0.1")'
 
       - name: Fetch all expected sites into empty staging
         env:

@@ -101,7 +101,8 @@ cover at desktop and 390 px, and review the change through CI.
 `.github/workflows/refresh-data.yml` is a candidate pipeline, not a production
 writer:
 
-1. An isolated R 4.1.1 fetch lane uses a dated package snapshot to download
+1. An isolated R 4.5.2 fetch lane uses the suite's dated package snapshot
+   (2026-07-15), with a floor of neonUtilities 4.0.1, to download
    `DP1.10055.001` into an empty raw staging directory.
 2. The pinned R 4.5.2 validator builds all 46 bundles and indexes, rebuilds the
    derived indexes twice to require identical bytes, runs every release gate, and
