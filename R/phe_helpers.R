@@ -943,6 +943,190 @@ greenup_label <- function(value, lo, hi, status, n_seasons = NA_integer_, q1 = N
     NA_character_)
 }
 
+# ---------------------------------------------------------------------------
+# Words for the site green-up headline (scripts/headline_rules.md sections 6 and
+# 8c). Pure functions of site_index columns, so the hero tile, the picker popup,
+# the site card, the sampling view, the site CSV and the PDF print the same
+# words, and scripts/test_helpers.R checks them.
+# ---------------------------------------------------------------------------
+# Where the voting species' own days lie: the middle half (q1 to q3) with
+# SPREAD_QUARTILE_MIN_SPECIES or more voters, all of them (sp_min to sp_max)
+# with fewer. NULL with fewer than 2 voters or without the numbers.
+greenup_spread_span <- function(n_species, q1 = NA_real_, q3 = NA_real_, sp_min = NA_real_, sp_max = NA_real_) {
+  n <- suppressWarnings(as.integer(n_species))[1]
+  if (is.na(n) || n < 2L) return(NULL)
+  if (n >= SPREAD_QUARTILE_MIN_SPECIES) {
+    if (!is.finite(q1) || !is.finite(q3)) return(NULL)
+    list(lo = as.integer(round(q1)), hi = as.integer(round(q3)), who = "half the species")
+  } else {
+    if (!is.finite(sp_min) || !is.finite(sp_max)) return(NULL)
+    list(lo = as.integer(round(sp_min)), hi = as.integer(round(sp_max)), who = sprintf("the %d species", n))
+  }
+}
+# "Half the species: day 106 to 120." (or "The 4 species: day 36 to 72."); ""
+# when greenup_spread_span() has nothing.
+greenup_spread_txt <- function(n_species, q1 = NA_real_, q3 = NA_real_, sp_min = NA_real_, sp_max = NA_real_) {
+  s <- greenup_spread_span(n_species, q1, q3, sp_min, sp_max)
+  if (is.null(s)) return("")
+  who <- paste0(toupper(substr(s$who, 1, 1)), substring(s$who, 2))
+  if (s$lo == s$hi) sprintf("%s: day %d.", who, s$lo) else sprintf("%s: day %d to %d.", who, s$lo, s$hi)
+}
+# The headline tile: the text in large type and the label under it. number is
+# the day for a point (the hero counts up to it), NA otherwise. A site with no
+# single day (species_spread) shows where its species lie, never a median.
+greenup_tile <- function(status, value = NA_real_, lo = NA_real_, hi = NA_real_, n_species = NA_integer_,
+                         q1 = NA_real_, q3 = NA_real_, sp_min = NA_real_, sp_max = NA_real_) {
+  d <- function(x) as.integer(round(x))
+  status <- as.character(status %||% "none")
+  if (identical(status, "point") && is.finite(value))
+    return(list(value = as.character(d(value)), label = "median green-up (day-of-year)", number = d(value)))
+  if (identical(status, "range") && is.finite(lo) && is.finite(hi))
+    return(list(value = sprintf("%d to %d", d(lo), d(hi)), label = "median green-up (day-of-year range)", number = NA_integer_))
+  if (identical(status, "upper_bound") && is.finite(hi))
+    return(list(value = sprintf("%d or earlier", d(hi)), label = "median green-up (day-of-year, upper bound)", number = NA_integer_))
+  if (identical(status, "species_spread")) {
+    s <- greenup_spread_span(n_species, q1, q3, sp_min, sp_max)
+    if (!is.null(s)) return(list(value = sprintf("Day %d to %d", s$lo, s$hi), label = s$who, number = NA_integer_))
+  }
+  list(value = "n/a", label = "median green-up", number = NA_integer_)
+}
+# "19 species (199 plants)", or "19 species, 16 of them with only two seasons
+# (178 plants)": the votes behind the day, and how many rest on two seasons
+# (greenup_n_species_short). "" without a species count.
+greenup_voters_txt <- function(n_species, n_plants = NA_integer_, n_short = NA_integer_) {
+  n <- suppressWarnings(as.integer(n_species))[1]; p <- suppressWarnings(as.integer(n_plants))[1]
+  k <- suppressWarnings(as.integer(n_short))[1]
+  if (is.na(n) || n < 1L) return("")
+  short <- if (is.na(k) || k < 1L) "" else if (k >= n) (if (n == 1L) ", with only two seasons" else ", all with only two seasons")
+           else sprintf(", %d of them with only two seasons", k)
+  paste0(sprintf("%d species", n), short,
+         if (!is.na(p) && p > 0L) sprintf(" (%d plant%s)", p, if (p == 1L) "" else "s") else "")
+}
+# The one line under the tile, for each status. NULL when there is nothing to say.
+# The species' own days are printed beside a point only: beside a range or an
+# upper bound they are censored in the same way as the headline (SOAP's median
+# lies between day 62 and day 108 while its five species' midpoint days run from
+# 86 to 155, which reads as a contradiction).
+greenup_note <- function(status, lo = NA_real_, hi = NA_real_, n_species = NA_integer_, n_plants = NA_integer_,
+                         n_short = NA_integer_, q1 = NA_real_, q3 = NA_real_, sp_min = NA_real_, sp_max = NA_real_) {
+  d <- function(x) as.integer(round(x))
+  status <- as.character(status %||% "none")
+  who <- greenup_voters_txt(n_species, n_plants, n_short)
+  spread <- greenup_spread_txt(n_species, q1, q3, sp_min, sp_max)
+  if (nzchar(spread)) spread <- paste0(" ", spread)
+  switch(status,
+    point = if (nzchar(who)) paste0("Median over ", who, ".", spread) else "Each species counts once in the median.",
+    range = if (is.finite(lo) && is.finite(hi)) paste0(
+      if (nzchar(who)) sprintf("Median over %s.", who) else "Each species counts once in the median.",
+      sprintf(" It lies between day %d and day %d.", d(lo), d(hi))),
+    upper_bound = paste0("Most plants were already greening at the first visit.",
+                         if (nzchar(who)) sprintf(" Median over %s.", who) else ""),
+    species_spread = {
+      n <- suppressWarnings(as.integer(n_species))[1]; k <- suppressWarnings(as.integer(n_short))[1]
+      short <- if (is.na(k) || k < 1L || is.na(n)) "" else if (k >= n) " All of them have only two seasons."
+               else sprintf(" %d of them %s only two seasons.", k, if (k == 1L) "has" else "have")
+      # with fewer than SPREAD_QUARTILE_MIN_SPECIES voters the tile already shows every species' span
+      if (!is.na(n) && n >= SPREAD_QUARTILE_MIN_SPECIES && is.finite(sp_min) && is.finite(sp_max))
+        paste0(sprintf("No single green-up day: the %d species start from day %d to day %d.", n, d(sp_min), d(sp_max)), short)
+      else if (!is.na(n) && n >= 2L) paste0(sprintf("No single green-up day for the %d species.", n), short)
+      else "No single green-up day."
+    },
+    NULL)
+}
+# Section 8c, shown beside a headline as one number: the largest distance from
+# the anchor to the leave-one-out bounds, in whole days. NA when the anchor or
+# every bound is missing.
+loo_days <- function(anchor, bounds) {
+  a <- suppressWarnings(as.numeric(anchor))[1]
+  b <- suppressWarnings(as.numeric(bounds)); b <- b[is.finite(b)]
+  if (!is.finite(a) || !length(b)) return(NA_integer_)
+  as.integer(round(max(abs(b - a))))
+}
+# The green-up anchor of section 8c is v (greenup_species_raw), or hi for an
+# upper bound. A site with no day shown (species_spread, none, short_record)
+# gets no number: there is no headline for it to stand beside.
+greenup_loo_days <- function(status, raw = NA_real_, hi = NA_real_, loyo_lo = NA_real_, loyo_hi = NA_real_,
+                             loso_lo = NA_real_, loso_hi = NA_real_) {
+  status <- as.character(status %||% "none")
+  if (!status %in% c("point", "range", "upper_bound")) return(NA_integer_)
+  loo_days(if (identical(status, "upper_bound")) hi else raw, c(loyo_lo, loyo_hi, loso_lo, loso_hi))
+}
+# "Leaving out any one year or any one species moves this day by up to N days."
+# Names only the refits that exist (one year needs 2 years, one species 2
+# voters). NA when greenup_loo_days() is NA. The thing that moves is named for
+# what the screen shows: "this day" beside a point, "the median" beside a range
+# (the tile shows two days), "this bound" beside an upper bound (the tile shows
+# "day N or earlier" and the anchor is that bound).
+greenup_loo_sentence <- function(status, raw = NA_real_, hi = NA_real_, loyo_lo = NA_real_, loyo_hi = NA_real_,
+                                 loso_lo = NA_real_, loso_hi = NA_real_) {
+  n <- greenup_loo_days(status, raw, hi, loyo_lo, loyo_hi, loso_lo, loso_hi)
+  if (is.na(n)) return(NA_character_)
+  yr <- any(is.finite(c(loyo_lo, loyo_hi))); sp <- any(is.finite(c(loso_lo, loso_hi)))
+  what <- paste(c(if (yr) "any one year", if (sp) "any one species"), collapse = " or ")
+  day <- switch(as.character(status), range = "the median", upper_bound = "this bound", "this day")
+  if (n == 0L) sprintf("Leaving out %s does not move %s.", what, day)
+  else sprintf("Leaving out %s moves %s by up to %d day%s.", what, day, n, if (n == 1L) "" else "s")
+}
+# The same for the leaf-active median (section 8 value, one year left out).
+leaf_loo_days <- function(value, loyo_lo = NA_real_, loyo_hi = NA_real_) loo_days(value, c(loyo_lo, loyo_hi))
+leaf_loo_sentence <- function(value, loyo_lo = NA_real_, loyo_hi = NA_real_) {
+  n <- leaf_loo_days(value, loyo_lo, loyo_hi)
+  if (is.na(n)) return(NA_character_)
+  if (n == 0L) "Leaving out any one year does not move the leaf-active median."
+  else sprintf("Leaving out any one year moves the leaf-active median by up to %d day%s.", n, if (n == 1L) "" else "s")
+}
+# "A", "A and B", "A, B and C"
+and_list <- function(x) if (length(x) < 2L) paste(x) else paste(paste(x[-length(x)], collapse = ", "), "and", x[length(x)])
+
+# The site latitude view for green-up (scripts/headline_rules.md section 11),
+# from the site index: the sites drawn, which carry a bar, which enter the fit,
+# what the hover says, and how many sites are not drawn and why. A point or a
+# range site has a numeric median_greenup and is drawn; a range site keeps its
+# filled marker at the median, carries a vertical bar from greenup_lo to
+# greenup_hi and stays in the fit. species_spread, upper_bound and short_record
+# sites have no single day and are not drawn. `well` is the fit's own gate
+# (green-up coverage of half the plants or more, visits no further apart than
+# cadence_coarse days); it does not depend on the status.
+latitude_greenup_view <- function(st, discontinued = character(0), cadence_coarse = Inf) {
+  st <- as.data.frame(st, stringsAsFactors = FALSE)
+  num <- function(nm) if (nm %in% names(st)) suppressWarnings(as.numeric(st[[nm]])) else rep(NA_real_, nrow(st))
+  gst <- if ("greenup_status" %in% names(st)) as.character(st$greenup_status) else rep(NA_character_, nrow(st))
+  med <- num("median_greenup"); lat <- num("lat")
+  keep <- is.finite(med) & is.finite(lat) & !(st$site %in% discontinued)
+  d <- st[keep, , drop = FALSE]
+  d$median_greenup <- med[keep]; d$lat <- lat[keep]
+  d$gu_share <- num("gu_share")[keep]; d$mvi <- num("median_visit_interval")[keep]
+  d$cov_ok <- !is.finite(d$gu_share) | d$gu_share >= 0.5
+  d$cad_ok <- !is.finite(d$mvi) | d$mvi <= cadence_coarse
+  d$well <- d$cov_ok & d$cad_ok
+  d$glo <- num("greenup_lo")[keep]; d$ghi <- num("greenup_hi")[keep]
+  d$rng <- gst[keep] %in% "range" & is.finite(d$glo) & is.finite(d$ghi)
+  # the species behind the day: the voters where the index has them
+  n_vote <- num("greenup_n_species")[keep]; n_all <- num("n_species")[keep]
+  d$n_sp_lab <- ifelse(is.finite(n_vote) & n_vote > 0, n_vote, n_all)
+  day <- function(x) as.integer(round(x))
+  d$day_txt <- paste0("green-up ",
+    ifelse(d$rng, sprintf("day %d to %d, median day %d", day(d$glo), day(d$ghi), day(d$median_greenup)),
+           sprintf("day %d", day(d$median_greenup))),
+    ifelse(is.finite(d$n_sp_lab), sprintf(" (%d species)", as.integer(d$n_sp_lab)), ""))
+  n_grey <- sum(!d$well); n_bar <- sum(d$rng)
+  n_spread <- sum(gst %in% "species_spread"); n_upper <- sum(gst %in% "upper_bound")
+  n_short <- sum(gst %in% c("short_record", "none"))
+  n_np <- n_spread + n_upper + n_short
+  s <- function(n) if (n == 1L) "" else "s"
+  why <- c(if (n_spread) sprintf("%d whose species do not share a season", n_spread),
+           if (n_upper) sprintf("%d where most plants were already greening at the first visit", n_upper),
+           if (n_short) sprintf("%d with fewer than three seasons", n_short))
+  notes <- c(
+    if (n_grey > 0) sprintf("grey: thin green-up coverage (under 50%% of plants)%s; %d site%s left out of the fit",
+                            if (is.finite(cadence_coarse)) sprintf(" or visits more than %d days apart", as.integer(cadence_coarse)) else "",
+                            n_grey, s(n_grey)),
+    if (n_bar > 0) sprintf("bar: the days the median lies between (%d site%s, kept in the fit)", n_bar, s(n_bar)),
+    if (n_np > 0) sprintf("not plotted: %d site%s with no single green-up day (%s)", n_np, s(n_np), paste(why, collapse = "; ")))
+  list(sites = d, notes = notes, n_bar = n_bar, n_grey = n_grey,
+       n_spread = n_spread, n_upper = n_upper, n_short = n_short, n_not_plotted = n_np)
+}
+
 # Two-stage leaf-active summary (scripts/headline_rules.md section 8). k = plant-year rows that are
 # leaf-supported with a finite leaf_active, carrying individualID, leaf_active,
 # leaf_active_hi, leaf_edge_start and leaf_edge_end. Per plant n = median span and
@@ -992,6 +1176,18 @@ leaf_label <- function(value, status, min = NA_real_) {
     point = sprintf("%d days", as.integer(round(value))),
     lower_bound = if (is.finite(min)) sprintf("at least %d days", as.integer(round(min))) else NA_character_,
     NA_character_)
+}
+# The same label for a column of plants, plots or species (tables, hovers, map
+# popups): "N {unit}", or "at least {min} {unit}" where lower_bound is TRUE, with
+# min = leaf_active_min at that level. No value, or a lower bound without a min,
+# reads `none`: the midpoint value is never printed after "at least".
+leaf_label_vec <- function(value, lower_bound, min = NA_real_, unit = "days", none = "n/a", sep = " ") {
+  v <- suppressWarnings(as.numeric(value)); lb <- lower_bound %in% TRUE
+  if (length(lb) == 1L) lb <- rep(lb, length(v))
+  mn <- suppressWarnings(as.numeric(min)); if (length(mn) == 1L) mn <- rep(mn, length(v))
+  num <- ifelse(lb, mn, v)
+  as.character(ifelse(is.finite(v) & is.finite(num),
+                      sprintf("%s%d%s%s", ifelse(lb, "at least ", ""), as.integer(round(num)), sep, unit), none))
 }
 
 # ---------------------------------------------------------------------------
@@ -1196,23 +1392,34 @@ trend_verdict <- function(tr, hollow = trend_hollow(tr), min_years = TREND_MIN_Y
 # The trend sentence (draft wording; the reviewers sign it later). One template
 # per verdict, kept here so the banner (server.R) and the PDF (R/report_pdf.R)
 # print the same words; {noun} is the caller's phrase for the metric and {dir} its
-# word for the direction ("earlier" or "later" for green-up). Slopes print to 0.1
-# with round(x, 1) + 0, so "-0.0" never shows.
+# word for the direction ("earlier" or "later" for green-up). The verbs are past
+# tense so a plural noun ("leaf-active days") reads as well as a singular one.
+# Slopes print to 0.1 with round(x, 1) + 0, so "-0.0" never shows. An interval
+# bound that rounds to 0.0 without being zero prints "just below 0" or "just
+# above 0": "-2.8 to 0.0" beside a sentence about an interval that excludes zero
+# (ORNL green-up, -2.79 to -0.04) read as a contradiction.
 TREND_SENTENCES <- c(
-  none = "Across {ny} years ({species_min} to {species_max} species a year), with each species compared with itself, {noun} shows no detectable shift ({slope} days/yr, 95% interval {lo} to {hi}).",
+  none = "Across {ny} years ({species_min} to {species_max} species a year), with each species compared with itself, {noun} showed no detectable shift ({slope} days/yr, 95% interval {lo} to {hi}).",
   one_year = "Across {ny} years ({species_min} to {species_max} species a year), with each species compared with itself, {noun} changed {slope} days/yr (95% interval {lo} to {hi}), but the interval reaches zero when a single year is left out ({loyo_same} of {loyo_n} hold), so no direction is claimed.",
   left_out = "The direction here depends on how the left-out points are treated. Without them the monitored-species {noun} summary changes {slope} days/yr (95% interval {lo} to {hi} across {ny} years); with every point as recorded the fit does not agree, so no direction is claimed.",
   direction = "Across {ny} years ({species_min} to {species_max} species a year), with each species compared with itself, {noun} changed {abs_slope} days/yr {dir} (95% interval {lo} to {hi}).",
-  too_short = "Only {ny} years here can be compared within species; about {min_years} are needed.")
+  too_short = "Only {ny} years here can be compared within species; about {min_years} are needed.",
+  too_short_one = "Only 1 year here can be compared within species; about {min_years} are needed.",
+  too_short_zero = "No year here can be compared within species; about {min_years} are needed.")
 trend_sentence <- function(v, noun, dir = NULL, min_years = TREND_MIN_YEARS) {
   if (is.null(v) || is.null(v$verdict)) return(NA_character_)
   key <- switch(v$verdict, none = "none", too_short = "too_short", up = , down = "direction",
                 depends = if (identical(v$reason, "left_out")) "left_out" else "one_year", NA_character_)
   if (is.na(key)) return(NA_character_)
+  # "Only 0 years" and "Only 1 years" are not sentences (TEAK and YELL leaf-active have 0)
+  if (identical(key, "too_short") && length(v$ny) && is.finite(v$ny) && v$ny < 2)
+    key <- if (v$ny < 1) "too_short_zero" else "too_short_one"
   f1 <- function(x) if (is.finite(x)) sprintf("%.1f", round(x, 1) + 0) else "n/a"
+  # an interval bound: the side of zero survives the rounding
+  fb <- function(x) if (is.finite(x) && x != 0 && round(x, 1) == 0) (if (x < 0) "just below 0" else "just above 0") else f1(x)
   int <- function(x) if (length(x) && is.finite(x)) as.character(as.integer(x)) else "n/a"
   vals <- c(ny = int(v$ny), species_min = int(v$species_min), species_max = int(v$species_max),
-            noun = noun, slope = f1(v$slope), abs_slope = f1(abs(v$slope)), lo = f1(v$lo), hi = f1(v$hi),
+            noun = noun, slope = f1(v$slope), abs_slope = f1(abs(v$slope)), lo = fb(v$lo), hi = fb(v$hi),
             loyo_same = int(v$loyo_same), loyo_n = int(v$loyo_n), dir = dir %||% "",
             min_years = int(min_years))
   out <- TREND_SENTENCES[[key]]
