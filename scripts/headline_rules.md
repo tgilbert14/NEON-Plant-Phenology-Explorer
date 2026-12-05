@@ -8,6 +8,12 @@ this sheet alone. scripts/verify_bundle.R requires the two to agree exactly at f
 every site and both metrics. A disagreement is settled by correcting this sheet with the
 estimand owner's sign-off, never by bending the oracle to match the helpers.
 
+Five readings were written out on 2026-12-05, after the first gate run with both
+implementations (0 mismatches at all five levels): the day numbers and the two site shares
+of section 3b, the 3 in greenup_n_species_short and the roster labels of section 6, and
+the unnamed plants in the leaf points of section 9. They state what the helpers and the
+oracle already do. No value changes.
+
 Days are day-of-year (Jan 1 = 1). R's round() is used everywhere a value is rounded (IEC 60559,
 half to even: round(196.5) = 196, round(103.5) = 104). "Median" is R's stats::median (the mean of
 the two middle values for an even count).
@@ -87,10 +93,19 @@ its hi (the day of the 'yes' that closes the onset bracket).
 - For each u in A with u < hi and u not in R: prev = the largest r in R with r < u, or
   min(A) when there is none; nxt = the smallest r in R with r > u (hi is in R, so it
   exists). If nxt - prev > 31 for any such u, phase_gap = TRUE; otherwise FALSE.
+- The day numbers of A and R are each row's own dayOfYear (filled from the date where it
+  is blank, section 0). Rows are not grouped into visits by date here and the date column
+  is not read: where one date's rows carry two day numbers (LAJA), both are in A and in R.
+  A row with no finite day number is in neither. hi is the day of a row of phase P, so it
+  is in R.
 - A phase_gap plant-year keeps its green-up, lo, hi and flags in the plant-year table and
   in the per-year export (column greenup_phase_gap), and is left out of every summary: the
   per-plant summary and the rows of sections 6, 9 and 10. Sections 4 and 5 are computed on
   all plant-years of section 3, phase_gap or not, and are unchanged.
+- The two site shares in site_index, greenup_lc_share (left-censored) and
+  greenup_carry_share (carryover TRUE), are shares of the rows of section 6, so a
+  phase_gap plant-year is in neither the numerator nor the denominator. Each is rounded
+  to 3 decimals and is NA with no rows. The oracle does not compare them (section 13).
 
 Added 2026-12-05 (iris). 31 days is the gap across which section 2 already lets a status
 carry. Only holes before the first 'yes' count; a later one cannot move the onset. The
@@ -162,13 +177,25 @@ every plant in obs (listed in inds or not).
   point and range, NA otherwise; greenup_hi = hi for point, range and upper_bound, NA
   otherwise. Counts, 0 for none and short_record: greenup_n_species = voting species;
   greenup_n_plants = plants of the voting species in the rows; greenup_n_species_short =
-  voting species with years < 3. Whenever a species votes, NA for none and short_record:
+  voting species with years < 3. That 3 is the season floor of section 5 (short = fewer
+  than 3 years; SUPPORT_MIN_YEARS in the helpers), not the 2-year voting floor: with the
+  voting floor at 2 it counts the species that vote on exactly two calendar years.
+  Whenever a species votes, NA for none and short_record:
   greenup_species_raw = v; greenup_species_q1 = q1; greenup_species_q3 = q3;
   greenup_species_min = sp_min; greenup_species_max = sp_max; greenup_species_near = near.
 - Labels: point "day {value}"; range "day {lo} to {hi}"; upper_bound "day {hi} or
   earlier"; species_spread "no single day; half the species between day {q1} and day
   {q3}", or with fewer than 8 voting species "no single day; the {n} species between day
   {sp_min} and day {sp_max}".
+- Roster labels (site_index greenup_first_roster and greenup_later_roster, with
+  greenup_first_n_species and greenup_later_n_species; not part of the oracle): this
+  whole section applied to the rows of one roster's plants. The roster change is the first
+  year the site watched more than 5 species. The first roster is the plants whose species
+  was watched in any year before it; the later roster is the plants of every other named
+  species. Each roster uses the 3-plant and 2-year floors, the species spread and the
+  labels above, so a roster can read "no single day; ..." where the site reads a day. The
+  label is NA and the count 0 when the roster has no voting species, when the site is
+  short_record, or when the site has no roster change.
 
 Amended 2026-12-04 (effort audit, lead's fix 2). NEON replaced most of the watched plants
 partway through the record (3 species with about 30 plants each, then about 20 species
@@ -320,7 +347,8 @@ species. Points use every plant in obs.
 - Leaf points: per species x leaf-supported year with >= 3 plants, onset = round(median
   leaf_active), onset_hi = round(median leaf_active_hi), onset_min = round(median
   leaf_active_min); hollow when onset_hi - onset >= 14. Spans come from all years (the
-  bridge), then supported years are kept.
+  bridge), then supported years are kept. A plant with no scientificName joins no
+  species, so its leaf rows make no point, the same as for green-up.
 - Solid points are the points that are not hollow.
 - Fit W, on the solid points. Keep species with 2 or more solid points. Two years are
   linked when one kept species has a solid point in both; use the linked group with the
