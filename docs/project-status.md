@@ -8,10 +8,14 @@
 **Last updated:** 2026-12-05. PR #14 (the corrected green-up and leaf-active
 estimand) merged at 06:19 UTC as `790b4be`, and PR #20 (the sampling-effort pass)
 at 14:31 UTC as `5932262`. Both passed `check` and `live`. PR #22 (the climate
-driver card in the Onset Lab) merged at 15:53 UTC as `9dbeb6d`.
+driver card in the Onset Lab) merged at 15:53 UTC as `9dbeb6d`, PR #21 (README
+images and records) at 16:29 UTC as `f9761be`, and PR #23 (the site code in dialog
+titles) at 16:38 UTC as `4b1e282`. The December review items are built on branch
+`method/2026-12-review-items` and wait in a draft pull request, "Green-up method:
+December review items". Nothing from that branch is live until the owner merges it.
 
 ## Stage
-- `master` is `9dbeb6d`. PR #14 closed the 2026-10-18 suite audit
+- `master` is `4b1e282`. PR #14 closed the 2026-10-18 suite audit
   findings for this repo and carried hk's follow-ups: the bracketed green-up and
   leaf-active estimand, the PDF report, deep links, the shell and copy fixes,
   provenance, the independent headline oracle and deterministic bundles.
@@ -22,9 +26,63 @@ driver card in the Onset Lab) merged at 15:53 UTC as `9dbeb6d`.
   on the trend charts, and `data/annual_signals.rds` for the Response Atlas.
   Against `790b4be`, 34 of 46 site green-up headlines changed (SRER "73 to 91"
   to "50 to 72", DSNY 51 to 28, WOOD "86 or earlier" to 126, WREF 138 to 116).
-- In progress on branch `method/2026-12-review-items`: the items deferred from the
-  2026-12-04 iris and hk reviews (listed below), re-derived on the species-equal
-  rule.
+- Built on branch `method/2026-12-review-items`, in a draft pull request and not
+  merged: the items deferred from the 2026-12-04 iris and hk reviews, re-derived
+  on the species-equal rule. The section below lists them. The rule sheet
+  (`scripts/headline_rules.md`) was amended first, the oracle was rewritten from
+  the sheet alone, and the helpers followed; the two agree at every level.
+  Against `master`, 11 of 46 site green-up headlines change, the "at least" leaf
+  label drops at all 27 lower-bound sites, and 7 trend verdicts change. No site
+  states a direction.
+
+## Built on `method/2026-12-review-items` (draft pull request; do not re-flag)
+- **A species needs two calendar years to vote** (section 6). 15 voting species
+  had one supported year; one 2017 season of *Ephedra viridis* no longer sets
+  MOAB's day. The line under the tile says how many votes rest on two seasons
+  (100 of 700 across the network, at 20 sites).
+- **No single day where the species do not share a season** (section 6, status
+  `species_spread`): fewer than half the voting species start within 30 days of
+  the site median. On RELEASE-2026 that is SRER, JORN and LAJA. The tile reads
+  "Day 22 to 90" labelled "half the species", and the line under it gives the
+  earliest and the latest species' day. These sites are grey on the national map
+  and are not plotted on the green-up latitude view.
+- **A green-up phase not recorded before its first 'yes'** (section 3b,
+  `greenup_phase_gap`): such a plant-year keeps its values in the per-year
+  export and is left out of every summary. It marks 127 plant-years, most of
+  them in 2021 at JORN, ONAQ, YELL and GUAN.
+- **Export flags** (section 12): `greenup_phase_gap`, `flower_left_censored` and
+  `leaf_active_min` per plant-year; `greenup_upper_bound`, `flower_lc_years`,
+  `flower_upper_bound` and `leaf_active_min` per plant. Each is in the codebook
+  and the zip README.
+- **Counts and spread beside the headline:** "Median over 19 species (199
+  plants). Half the species: day 106 to 120." The species' days are printed
+  beside a point only.
+- **"At least N days" prints the span the visits prove** (`leaf_active_min`,
+  sections 7 and 8), 2 to 19 days under the midpoint value at the 27 lower-bound
+  sites. Markers are still placed and coloured at the midpoint value.
+  `verify_bundle.R` prints a threshold sensitivity table with `PHE_SENS=1`; it
+  never changes the exit status.
+- **Leaving one out** (section 8c): how far a headline moves without any one
+  year or any one species, as one sentence in the sampling view, the PDF and the
+  site summary CSV.
+- **Range sites on the latitude view** (section 11) keep a filled marker, carry
+  a bar from the lower to the upper day and stay in the fit (BLAN, LENO, OAES,
+  SOAP). Open markers stay reserved for values left out of a line.
+- **Trend fit W** (section 9) replaces fits A, B and C: a year effect and a
+  species effect on every point, with a one-year-out check before a direction is
+  stated. The gate has a fifth level, `trend` (92 rows: 46 sites, two metrics).
+- **Seen on screen and left alone** (each is older than this branch or needs a
+  decision; details in the build and test record for 2026-12-05):
+  - on a phone the zoom control covers the top-left of the SRER popup on the
+    picker map (the buttons are clear);
+  - the leaf-active banner on Across sites says "driven by temperature and
+    water", against the copy rule;
+  - an upper-bound site's insight line says "by Mar 15 or earlier";
+  - Search and the species-across-range plot count a species' leaf-active
+    plants differently (*Bromus tectorum* at ONAQ: at least 73 days over 35
+    plants, at least 76 over 33);
+  - on a phone the trend panel's notes sit over the 2020 label, and a long
+    "nothing to plot" note is clipped.
 
 ## Shipped in PR #14 (do not re-flag as missing)
 - **Green-up:**
@@ -94,6 +152,12 @@ driver card in the Onset Lab) merged at 15:53 UTC as `9dbeb6d`.
    replaces it.
 4. Open: set `CARTO_BASEMAP_KEY` on the Connect content and republish if the
    Light map still shows the Esri grey canvas.
+5. Open, for the method pull request: its branch already carries the rebuilt
+   indexes, the `manifest.json` and the README screenshots taken from its own
+   build, so the merge needs no follow-up commit. After the merge, `check` and
+   `live` should pass on the merge commit, and a refresh dispatch is useful only
+   once `master` is quiet (step 3 applies: a candidate built before the merge
+   would undo it).
 
 ## Deliberately deferred / non-goals
 - **PUUM (Pu'u Maka'ala, Hawaii).** NEON has released plant phenology for PUUM, but it
@@ -110,22 +174,24 @@ driver card in the Onset Lab) merged at 15:53 UTC as `9dbeb6d`.
   exclusions stand in for it.
 - **A domain-borrowed visit-schedule reference** for short-record sites (would
   recover STEI 2017). Held by iris.
-- **From the 2026-12-04 iris and hk reviews.** Each needs a rule-sheet change and a
-  rebuild, so each waits for the owner:
-  - drop a growth form with fewer than 3 supported green-up years (one 2017 season
-    of *Ephedra viridis* sets MOAB's day 62);
-  - no single value where per-plant medians are spread 90 days or more (LAJA
-    "144 to 160");
-  - a support rule for the 2020 to 2021 Young leaves record gap (JORN, GUAN, ONAQ,
-    SRER);
-  - export flags `greenup_upper_bound` and a flowering censoring flag;
-  - the number of plants and the spread beside each headline;
-  - a strict minimum for leaf-active beside the midpoint value, and a
-    threshold-sensitivity table in `verify_bundle.R`;
-  - range sites drawn open on the latitude plot;
-  - the within-species trend check (fit C) replaced by year effects from a
-    two-way year and species model. C is a gate only: it under-reads a shared
-    trend, so the app never prints its slope (hk).
+- **The 2026-12-04 iris and hk review items** are no longer deferred: all eight
+  are built on `method/2026-12-review-items` (the section above). Three took a
+  different form from the one first listed here. The one-season rule is per
+  species (two calendar years to vote), not per growth form. "No single value"
+  is decided by how many species start near the site median, not by a 90-day
+  spread of plants. Range sites carry a bar and stay filled, not open.
+- **A species-equal leaf-active headline.** Days carrying leaves is still a
+  median over plants. Counting each species once would move 20 of 42 sites by 7
+  days or more (SRER 358 to 267). Owner decision; not changed.
+- **Marker position where leaf-active is a lower bound.** Labels print the span
+  the visits prove; the plot map, the latitude view and the Onset Lab still
+  place and colour the marker at the midpoint value (ONAQ: drawn at 100, labelled
+  "at least 81 days").
+- **The Atlas feed under the new rules.** `data/annual_signals.rds` still
+  anchors SRER, JORN and LAJA at the species median the app no longer shows as
+  a day, and `annual_greenup_index()` does not leave out `greenup_phase_gap`
+  plant-years (no value changes if it did, measured 2026-12-05). The feed's
+  rule is not in the rule sheet. For the Atlas side (cass) and the lead.
 - **Infraspecific keying of the within-species gradient.** Only nominate varieties
   (the epithet repeats the species, as in "Acer rubrum L. var. rubrum") should merge
   into their species, at the plant level; every other variety stays separate (iris).
@@ -152,7 +218,20 @@ driver card in the Onset Lab) merged at 15:53 UTC as `9dbeb6d`.
 - Whether `refresh-data.yml` should open a refresh-ready issue and pin
   neonUtilities, as the October branch did (above).
 - `CARTO_BASEMAP_KEY` on the Connect content.
-- Decided 2026-12-05: adopt the 2026-12-04 review items. They are being built on
-  `method/2026-12-review-items`, and the owner merges after reading its table.
+- Decided 2026-12-05: adopt the 2026-12-04 review items. They are built on
+  `method/2026-12-review-items`; the owner merges its draft pull request after
+  reading the before and after table.
+- SRER, the default site, has no single green-up day under the new rule. It is
+  a choice. With the rule (the branch): the tile reads "Day 22 to 90", half the
+  species, and the line under it says the 12 species start from day 6 to day
+  216. Without it (what `master` shows): "50 to 72", a range around a median of
+  day 68 that only 5 of the 12 species start within 30 days of. Going back means
+  a change to rule sheet section 6, the helpers and the oracle, and an index
+  rebuild from the committed bundles; JORN and LAJA would return to day 84 and
+  day 157.
+- Wording to confirm in the trend banner: "leaf-active days showed no detectable
+  shift", and an interval bound that rounds to zero printed as "just below 0"
+  (ORNL green-up: "-2.8 to just below 0").
+- Whether the leaf-active headline should count each species once (above).
 - Deleting merged branches (`delete_branch_on_merge` is off; 6 of 7 non-default
   branches were merged at the audit).

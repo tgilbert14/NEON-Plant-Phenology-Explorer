@@ -10,6 +10,59 @@
   nor the existing temperature -> green-up vote is authorized to change or vote in
   Driver from this package.
 
+## 2026-12-05 December review items built on `method/2026-12-review-items` (draft pull request, not merged)
+
+- Decision: `HOLD / NO DRIVER BYTE CHANGE` (`scientific-contract`,
+  `Driver-impacting`). Nothing here authorizes a Driver change. Everything below
+  is on a branch; `master` and the live app carry the PR #20 values until the
+  owner merges.
+- The four method items the entry below left open are built, with the rule sheet
+  amended first and the oracle rewritten from the sheet alone (0 mismatches with
+  the helpers over 46 sites, 369 site-years, 34,474 plant-years, 710 species rows
+  and 92 trend rows):
+  - a species needs 2 calendar years to vote (section 6);
+  - `species_spread`: no site green-up day where fewer than half the voting
+    species start within 30 days of the site median. On RELEASE-2026 that is
+    SRER, JORN and LAJA. Their `median_greenup`, `greenup_lo` and `greenup_hi`
+    are NA in `data/site_index.rds`. Read no site green-up day into Driver for
+    them;
+  - `greenup_phase_gap` (section 3b): a plant-year whose green-up phase went
+    unrecorded for more than 31 days before its first 'yes' is left out of every
+    summary (127 plant-years; most of JORN, ONAQ, YELL and GUAN 2021);
+  - export flags (section 12), and `leaf_active_min` beside every leaf-active
+    value: "at least N days" now prints the span the visits prove.
+- Site green-up day against `master`: 11 of 46 move. CLBJ 60 to 59, GUAN 44 to
+  42, JERC 69 to 72, MOAB 80 to 78, OSBS 70 to 67, SCBI 83 to 80, SOAP "74 to
+  106" to "62 to 108", YELL "132 or earlier" to "131 or earlier"; SRER, JORN and
+  LAJA to no single day. Days carrying leaves is unchanged at every site; only
+  the "at least" label drops, at the 27 lower-bound sites.
+- Trend directions (`CONTEXT`, not a vote). Fit W (section 9) replaces fits A, B
+  and C: a year effect and a species effect on every point, then a one-year-out
+  check. On RELEASE-2026 no site states a green-up or a leaf-active direction
+  (green-up: 28 no detectable shift, 1 not claimed, 17 too few years;
+  leaf-active: 22 and 24). ORNL green-up is the one fitted interval that
+  excludes zero (-2.8 to just below 0 days a year), and it does not survive
+  leaving out any single year.
+- The Atlas feed, `data/annual_signals.rds` (contract `neon-annual-signals-v1`,
+  unchanged): 369 rows, 100 without a value and 126 thin, as before. 48 values
+  change, at 8 sites, each site by one constant: CLBJ -1, GUAN -2, JERC +3, JORN
+  -8, MOAB -2, OSBS -3, SCBI -3, SOAP +5 days. That is the anchor
+  (`greenup_species_raw`) moving. No year-to-year difference changed, so no
+  correlation on the feed changes: the Onset Lab's driver card gives the same
+  tier, driver, years, r, p and adjusted p at all 46 sites with either feed.
+- Two points on the feed for the Atlas side to judge; neither was changed here.
+  - The feed still anchors SRER, JORN and LAJA at the species median (day 68,
+    84 and 157; three valued years each), which the app no longer shows as a
+    day. At those sites only the differences between years carry meaning.
+  - `annual_greenup_index()` does not leave out `greenup_phase_gap` plant-years.
+    Two sit inside its rows (CPER 2020 and OSBS 2020), and leaving them out
+    changes no value, thin flag or note on RELEASE-2026 (measured). The feed's
+    rule is not in the rule sheet, so the oracle does not cover it.
+- Stored data: all 46 site bundles, the demo bundle and the four indexes were
+  rebuilt from the observations already in the committed bundles. No NEON
+  download was made; the observation rows are the ones `790b4be` reproduced
+  from raw NEON.
+
 ## 2026-12-05 PR #14 live and reproduced from raw NEON; PR #20 moved the site green-up day
 
 - Decision: `HOLD / NO DRIVER BYTE CHANGE` (`scientific-contract`,
