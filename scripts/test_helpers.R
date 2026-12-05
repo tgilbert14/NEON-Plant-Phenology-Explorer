@@ -902,4 +902,27 @@ check(abs(abby_v$slope - 1.662988) < 1e-6 && abs(abby_v2$slope - 3.662988) < 1e-
         abs((abby_v$hi - abby_v$lo) - 7.577553) < 1e-6 && abs((abby_v2$hi - abby_v2$lo) - 7.577553) < 1e-6,
       "adding 2 days a year to every ABBY point moves W's slope by exactly 2 and leaves its interval width")
 
+# ---- the site's stated climate driver (R/climate.R) --------------------------
+source("R/climate.R")
+clim_b <- climate_load("data/climate.rds")
+clim_feed <- readRDS("data/annual_signals.rds")
+clim_feed <- clim_feed[clim_feed$signal == "greenup_doy", ]
+clim_card <- function(s) {
+  f <- clim_feed[clim_feed$site == s & !clim_feed$thin & is.finite(clim_feed$value), c("year", "value")]
+  t <- climate_driver_test(clim_b, s, "greenup_doy", f, explore = c(temp_spring = 0L), nperm = 300L)
+  list(test = t, lines = climate_card_lines(t, "Green-up", "plants", up = "came later", down = "came earlier"))
+}
+ch <- clim_card("HARV"); cs <- clim_card("SRER")
+check(identical(ch$test$links$driver[ch$test$links$role == "lead"], "temp_preseason") &&
+        identical(ch$test$links$expected[ch$test$links$role == "lead"], "-"),
+      "a temperate forest's green-up card states pre-season temperature, earlier when warmer")
+check(identical(cs$lines$tier, "none") && grepl("No weather driver is stated", cs$lines$driver, fixed = TRUE) &&
+        grepl("Two green-ups a year", cs$lines$driver, fixed = TRUE),
+      "Santa Rita's green-up card states no single weather driver and says why")
+check(!grepl("drives|causes|explains", paste(unlist(ch$lines), collapse = " ")),
+      "the card never says drives, causes or explains")
+lp <- label_positions(c(248, 258, 24, 455), c(-3.9, -4.2, -4.2, 23.8))
+check(lp[1] != lp[2] && identical(label_positions(10, 3), "top center"),
+      "label_positions puts the years of close points on different sides")
+
 cat(sprintf("\nAll %d Plant Phenology helper contract tests passed.\n", passed))

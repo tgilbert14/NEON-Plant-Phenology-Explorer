@@ -13,7 +13,7 @@ with quality checks, and comparisons across sites.
 **Live:** the [Posit Connect Cloud app](https://019ee118-bf17-1622-bd5d-e59cab3b36a7.share.connect.posit.cloud/)
 and the [Pages cover](https://tgilbert14.github.io/NEON-Plant-Phenology-Explorer/).
 
-Phenology here is a **timing** signal on a fixed roster of tagged plants. It says
+Phenology here is a **timing** signal on tagged plants. It says
 when each phenophase happens, not how abundant or productive a species is, and it
 does not estimate climate effects.
 
@@ -32,13 +32,16 @@ does not estimate climate effects.
    ![The national site map with the SRER popup open](assets/walkthrough-01-site-map.jpg)
 
 2. **Read the site at a glance.** The band under the site name counts tagged
-   plants, species and phenology plots, and gives the median green-up. It is one
-   day where the visits pin it down, a range where they do not (SRER reads 73 to
-   91), "N or earlier" where most plants were already greening at the first
-   visit, and "n/a" at the four sites with fewer than three monitored
-   seasons. Where fewer than half the plants have a green-up (LAJA and SJER),
-   the band leads with days carrying leaves and an amber badge gives the share.
-   The Overview tab links to each view and says what is tagged here.
+   plants, species and phenology plots, and gives the median green-up, with each
+   species counted once. It is one day where the visits pin it down, a range
+   where they do not (SRER reads 50 to 72), "N or earlier" where most plants were
+   already greening at the first visit, and "n/a" at the four sites with fewer
+   than three monitored seasons. Where fewer than half the plants have a
+   green-up (LAJA and SJER), the band leads with days carrying leaves and an
+   amber badge gives the share. The line under the band links to **How this site
+   was sampled**: the plants and species watched and the spring visits in each
+   year, the years left out, and NEON's dated notes on what changed. The
+   Overview tab links to each view and says what is tagged here.
 
    ![SRER loaded: the hero band and the Overview tab](assets/walkthrough-02-site-overview.jpg)
 
@@ -48,7 +51,9 @@ does not estimate climate effects.
    "yes". Pick a species to compare. Beside it, the trend panel says whether
    green-up (or leaf-active days) has shifted. It gives no verdict on fewer than
    six years, a year that is only a bound is drawn as an open circle and left
-   out, and a direction is stated only if it holds within species.
+   out, and a direction is stated only if it holds within species. A dashed line
+   marks the year NEON changed the species list, and a band marks a year with
+   few visits.
 
    ![The Phenology Clock for SRER with the trend panel](assets/walkthrough-03-phenology-clock.jpg)
 
@@ -89,7 +94,7 @@ and download them as a CSV. The out-of-sequence check runs only on single-cycle
 growth forms (deciduous broadleaf and conifers), so a drought-deciduous shrub that
 leafs out after each rain is not flagged for it.
 
-![A plant's quality checks: the all-clear above one info note, opened to the two records behind it](assets/highlight-qc-inspector.jpg)
+![A plant's quality checks: the all-clear above one info note (one visit recorded both yes and no), opened to the two records behind it](assets/highlight-qc-inspector.jpg)
 
 **The site's plots on a map.** The Map tab draws each phenology plot, sized by
 plants tagged and coloured by median green-up, leaf-active days or plant count, on
@@ -103,7 +108,7 @@ day and days carrying leaves where it has them, or list the sites whose median
 green-up falls before or after a day you choose. Each row can jump straight to
 that site.
 
-![Search the network: the sites that record green-up for red maple](assets/highlight-search.jpg)
+![Search the network: the 11 sites that monitor red maple, with a green-up day at 9 of them](assets/highlight-search.jpg)
 
 It also has a light and dark theme, a "How it works" guide in the top bar, and an
 About tab with the method notes, the data licence and the rest of the suite.
@@ -112,16 +117,20 @@ About tab with the method notes, the data licence and the rest of the suite.
 
 ## How the numbers work
 
+### This site's climate driver
+
+The Onset Lab opens with three lines: the site's climate setting (set by rule from 30-year normals), the driver stated for that setting in `data/driver_priors.csv` before any test, and what this site's yearly within-species green-up day shows against it, with the years the visit gate leaves out removed. In most settings the stated driver is temperature in the months before green-up, earlier when warmer. In the monsoon desert no single driver is stated, because there are two green-ups a year and one yearly date cannot carry both. Weather is Daymet v4 R1, 1991 to 2025. Under 6 years no correlation is shown.
+
 These definitions are taken from the app's code, codebook and in-app notes.
 
 | Metric | Definition and caveat |
 | --- | --- |
-| Tagged plants | Tagged individuals in the site's bundle. The roster is fixed and chosen along transects, so it is not a census of abundance. |
+| Tagged plants | Every plant tagged at the site since 2016. At most sites NEON replaced most of them partway through the record, so fewer are watched in any one year (the Overview gives both counts). Plants are chosen along transects, so the count is not a census of abundance. |
 | Species | Distinct species-level taxa among the tagged plants (genus-only records are not counted). |
 | Phenology plots | Distinct NEON plots holding tagged plants. |
 | Green-up onset (per plant and year) | The year's earliest bud-break onset: the midpoint between the last "no" visit and the first "yes". Drought-deciduous shrubs have no bud-break stage in NEON's protocol, so their first new "Young leaves" of the year counts instead. A January "yes" that was already "yes" at the plant's last visit, 31 days or less before, is leaves carried over and not a new green-up. If the year's first visit is already "yes" with no visit that close before it, the true day is earlier than shown. Growth forms that mostly sprout with autumn rain or stay green across the new year at a site have no calendar-year green-up there. |
 | Site-year support | A year counts for a site only when it was visited on the site's usual schedule (at least three quarters of the typical visit weeks; 2020 is left out at most sites) and a late first visit did not cut off what the metric could see. A site needs three monitored seasons before it gets a green-up or leaf-active value. |
-| Median green-up (day of year) | Each plant's green-up is the median of its onsets in supported years; the site value is the median across plants. The same two medians are taken of the last "no" day and the first "yes" day. When those are 14 or more days apart the app shows them as a range, which bounds visit spacing and censoring and is not a confidence interval. When most onsets were already underway at the first visit it shows "N or earlier" and no single day. When fewer than half of a site's plants have a green-up, a badge says so and the hero, Map, trend and Across sites views lead with leaf-active days. |
+| Median green-up (day of year) | Each plant's green-up is the median of its onsets in supported years, a species' day is the median over its plants (3 or more), and the site value is the median over species, so each species counts once. NEON replaced most of the watched plants partway through the record (about 3 species with 30 plants each at first, then about 20 species with 5 each, from 2021 at most sites), and a median over plants let the first three species outvote the rest. The same medians are taken of the last "no" day and the first "yes" day. When those are 14 or more days apart the app shows them as a range, which bounds visit spacing and censoring and is not a confidence interval. When most onsets were already underway at the first visit it shows "N or earlier" and no single day. When fewer than half of a site's plants have a green-up, a badge says so and the hero, Map, trend and Across sites views lead with leaf-active days. |
 | First flower | Interval-censored onset of "Open flowers", as a median across the plant's years. |
 | Last leaf-week | The last day "Leaves" was "yes" in a year, as a median across years. It is the last week leaves were recorded, not measured senescence, and means little for plants that flush more than once a year. |
 | Days carrying leaves (leaf-active) | Each run of consecutive "Leaves" = "yes" visits counts from the midpoint after the last "no" to the midpoint before the next "no", and the runs are summed for the year, so a shrub that flushes twice with the rains gets two short seasons. A run that reaches the new year is carried across it when the next visit is within 31 days. Where runs cut off at the year's first or last visit could add 14 or more days, the value reads "at least N days". |
@@ -155,7 +164,9 @@ table (`obs`), the tagged plants (`inds`), site metadata (`meta`), and precomput
 per-plant summaries and trends. `data/site_index.rds` drives the picker,
 `data/national_onsets.rds` the cross-site views (species with 3 or more plants
 that have a green-up onset at a site) and `data/search_index.rds` the network
-search. The app reads only these files; it makes no call to NEON at runtime.
+search. `data/annual_signals.rds` gives the NEON Response Atlas one green-up
+value per site and year, with each species compared only with its own other
+years. The app reads only these files; it makes no call to NEON at runtime.
 
 The two headline numbers, median green-up and median leaf-active days, follow a
 written rule sheet, [`scripts/headline_rules.md`](scripts/headline_rules.md).
@@ -228,14 +239,15 @@ R/phe_helpers.R       onsets, clock, trend, gradient and quality-check helpers
 R/report_pdf.R        the PDF site report
 R/codebook.R          the codebook shipped in every download
 R/site_metadata.R     site code to name, state, domain and description
+R/sampling_notes.R    NEON's dated sampling changes, per site, for the sampling view
 www/                  app CSS, JS (counters, loader, pin cards, PNG export), poster art
 data/sites/           one bundle per site (the app's database)
-data/*.rds            site index, national onsets and search index
+data/*.rds            site index, national onsets, search index, yearly Atlas feed
 data-sample/demo.rds  the demo bundle
 scripts/              fetch, bundle, index, manifest, test and verify scripts
 ci/                   what the check and live workflows run (see ci/README.md)
 docs/                 Pages cover (index.html), handoff, data notes, image provenance
-assets/               README screenshots (not deployed)
+assets/               README screenshots (not deployed; scripts/readme_shots.mjs retakes them)
 manifest.json         Connect Cloud manifest (scripts/write_manifest.R; checked in CI)
 DEPLOY.md             deploy and release runbook
 ```

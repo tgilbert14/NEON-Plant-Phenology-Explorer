@@ -10,6 +10,33 @@
   nor the existing temperature -> green-up vote is authorized to change or vote in
   Driver from this package.
 
+## 2026-12-05 PR #14 live and reproduced from raw NEON; PR #20 moved the site green-up day
+
+- Decision: `HOLD / NO DRIVER BYTE CHANGE` (`scientific-contract`,
+  `Driver-impacting`). Nothing here authorizes a Driver change.
+- The three conditions the entry below set for the bracketed estimand are met.
+  PR #14 merged as `790b4be`; `live` confirmed Connect serves it; and the
+  scheduled refresh of 2026-12-05 rebuilt all 46 bundles, the indexes and the
+  manifest from raw NEON and matched `790b4be` byte for byte (51 files, oracle 0
+  mismatches). The application contract for the PR #14 estimand is `VERIFIED` at
+  `790b4be`. The live per-plant export now carries true `*_n_years` counts.
+- PR #20 merged the same day as `5932262` and changed the site green-up day to a
+  median over species, each counted once (rule sheet section 6). No bundle
+  changed; `data/site_index.rds` did, and 34 of 46 site headlines moved (the list
+  is in the build and test record for this date). Read any site green-up day
+  taken before 2026-12-05 14:32 UTC as the older, plant-weighted value.
+- PR #20 also added `data/annual_signals.rds` for the Response Atlas (contract
+  `neon-annual-signals-v1`). This entry does not judge that feed.
+- The weak values named below have moved: MOAB reads day 80 and LAJA day 157
+  under the species rule. Neither is a Driver input. At SRER, JORN and LAJA
+  fewer than half the species start within 30 days of the site's day (iris,
+  measured 2026-12-05), so the site day there describes NEON's species list
+  more than a season.
+- The method items left open below (species with one supported season, sites
+  whose species do not share a season, the 2020 to 2021 Young leaves gap, export
+  flags) were approved by the owner on 2026-12-05 and are being built on branch
+  `method/2026-12-review-items`. Until that merges, the statement above stands.
+
 ## 2026-12-04 PR #14 merged up to `master`, method reviewed again
 
 - Decision: `HOLD / NO DRIVER BYTE CHANGE` (`scientific-contract`,
