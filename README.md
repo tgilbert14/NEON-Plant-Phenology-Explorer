@@ -34,14 +34,19 @@ does not estimate climate effects.
 2. **Read the site at a glance.** The band under the site name counts tagged
    plants, species and phenology plots, and gives the median green-up, with each
    species counted once. It is one day where the visits pin it down, a range
-   where they do not (SRER reads 50 to 72), "N or earlier" where most plants were
+   where they do not (BLAN reads 66 to 86), "N or earlier" where most plants were
    already greening at the first visit, and "n/a" at the four sites with fewer
-   than three monitored seasons. Where fewer than half the plants have a
-   green-up (LAJA and SJER), the band leads with days carrying leaves and an
-   amber badge gives the share. The line under the band links to **How this site
-   was sampled**: the plants and species watched and the spring visits in each
-   year, the years left out, and NEON's dated notes on what changed. The
-   Overview tab links to each view and says what is tagged here.
+   than three monitored seasons. Where the species do not share a season (SRER,
+   JORN and LAJA) there is no single day: at SRER and JORN the band shows where
+   half the species lie (SRER reads "Day 22 to 90"), and at LAJA the same line
+   is in the Overview. Where fewer than half the
+   plants have a green-up (LAJA and SJER), the band leads with days carrying
+   leaves and an amber badge gives the share. The line under the band says how
+   many species and plants are behind the day and links to **How this site was
+   sampled**: the plants and species watched and the spring visits in each
+   year, the years left out, how far the day moves when any one year or species
+   is left out, and NEON's dated notes on what changed. The Overview tab links
+   to each view and says what is tagged here.
 
    ![SRER loaded: the hero band and the Overview tab](assets/walkthrough-02-site-overview.jpg)
 
@@ -49,9 +54,11 @@ does not estimate climate effects.
    phenophase: the angle is the week of the year (January at the top) and the
    distance from the centre is the share of scored plant-year-weeks recorded
    "yes". Pick a species to compare. Beside it, the trend panel says whether
-   green-up (or leaf-active days) has shifted. It gives no verdict on fewer than
-   six years, a year that is only a bound is drawn as an open circle and left
-   out, and a direction is stated only if it holds within species. A dashed line
+   green-up (or leaf-active days) has shifted, with each species compared with
+   itself. It gives no verdict on fewer than six years, a point that is only a
+   bound is drawn as an open circle and left out, and a direction is stated only
+   if it also holds with those points put back and with any single year left
+   out. On RELEASE-2026 no site states a direction. A dashed line
    marks the year NEON changed the species list, and a band marks a year with
    few visits.
 
@@ -74,8 +81,10 @@ does not estimate climate effects.
 
 6. **Compare across sites.** Open **Across sites** to see median green-up (or
    leaf-active days) against latitude, and one species across the sites where
-   it has 3 or more plants. A site with no single green-up day is not plotted,
-   and an open marker is a leaf-active median that is a lower bound.
+   it has 3 or more plants. A site with no single green-up day is not plotted
+   (the note above the plot counts them by reason), a vertical bar marks a site
+   whose median is a range, and an open marker is a leaf-active median that is a
+   lower bound.
 
    ![Across sites: leaf-active days against latitude, and red maple across its sites](assets/walkthrough-06-across-sites.jpg)
 
@@ -128,15 +137,16 @@ These definitions are taken from the app's code, codebook and in-app notes.
 | Tagged plants | Every plant tagged at the site since 2016. At most sites NEON replaced most of them partway through the record, so fewer are watched in any one year (the Overview gives both counts). Plants are chosen along transects, so the count is not a census of abundance. |
 | Species | Distinct species-level taxa among the tagged plants (genus-only records are not counted). |
 | Phenology plots | Distinct NEON plots holding tagged plants. |
-| Green-up onset (per plant and year) | The year's earliest bud-break onset: the midpoint between the last "no" visit and the first "yes". Drought-deciduous shrubs have no bud-break stage in NEON's protocol, so their first new "Young leaves" of the year counts instead. A January "yes" that was already "yes" at the plant's last visit, 31 days or less before, is leaves carried over and not a new green-up. If the year's first visit is already "yes" with no visit that close before it, the true day is earlier than shown. Growth forms that mostly sprout with autumn rain or stay green across the new year at a site have no calendar-year green-up there. |
+| Green-up onset (per plant and year) | The year's earliest bud-break onset: the midpoint between the last "no" visit and the first "yes". Drought-deciduous shrubs have no bud-break stage in NEON's protocol, so their first new "Young leaves" of the year counts instead. A January "yes" that was already "yes" at the plant's last visit, 31 days or less before, is leaves carried over and not a new green-up. If the year's first visit is already "yes" with no visit that close before it, the true day is earlier than shown. A plant-year whose green-up phase went unrecorded for more than 31 days before its first "yes" keeps its values in the export, flagged `greenup_phase_gap`, and is left out of every summary: the spring flush can sit inside the hole (JORN 2021). Growth forms that mostly sprout with autumn rain or stay green across the new year at a site have no calendar-year green-up there. |
 | Site-year support | A year counts for a site only when it was visited on the site's usual schedule (at least three quarters of the typical visit weeks; 2020 is left out at most sites) and a late first visit did not cut off what the metric could see. A site needs three monitored seasons before it gets a green-up or leaf-active value. |
-| Median green-up (day of year) | Each plant's green-up is the median of its onsets in supported years, a species' day is the median over its plants (3 or more), and the site value is the median over species, so each species counts once. NEON replaced most of the watched plants partway through the record (about 3 species with 30 plants each at first, then about 20 species with 5 each, from 2021 at most sites), and a median over plants let the first three species outvote the rest. The same medians are taken of the last "no" day and the first "yes" day. When those are 14 or more days apart the app shows them as a range, which bounds visit spacing and censoring and is not a confidence interval. When most onsets were already underway at the first visit it shows "N or earlier" and no single day. When fewer than half of a site's plants have a green-up, a badge says so and the hero, Map, trend and Across sites views lead with leaf-active days. |
+| Median green-up (day of year) | Each plant's green-up is the median of its onsets in supported years, a species' day is the median over its plants, and the site value is the median over species, so each species counts once. A species votes with 3 or more plants seen in 2 or more calendar years; the line under the tile gives the species and plants behind the day and how many of the species rest on only two seasons. NEON replaced most of the watched plants partway through the record (about 3 species with 30 plants each at first, then about 20 species with 5 each, from 2021 at most sites), and a median over plants let the first three species outvote the rest. The same medians are taken of the last "no" day and the first "yes" day. When those are 14 or more days apart the app shows them as a range, which bounds visit spacing and censoring and is not a confidence interval. When most onsets were already underway at the first visit it shows "N or earlier" and no single day. When fewer than half the voting species start within 30 days of the site's median (SRER, JORN and LAJA) there is no single day either: the tile shows where half the species lie, and the line under it the earliest and the latest species' day. When fewer than half of a site's plants have a green-up, a badge says so and the hero, Map, trend and Across sites views lead with leaf-active days. |
+| Leaving one out | How far the site's day moves when any one year, or any one species, is left out and the median is taken again: "Leaving out any one year or any one species moves this day by up to N days." It is given in How this site was sampled, the PDF report and the site summary CSV, with the same for the leaf-active median (one year left out). It is a check on how much one year or one species carries, not a confidence interval. |
 | First flower | Interval-censored onset of "Open flowers", as a median across the plant's years. |
 | Last leaf-week | The last day "Leaves" was "yes" in a year, as a median across years. It is the last week leaves were recorded, not measured senescence, and means little for plants that flush more than once a year. |
-| Days carrying leaves (leaf-active) | Each run of consecutive "Leaves" = "yes" visits counts from the midpoint after the last "no" to the midpoint before the next "no", and the runs are summed for the year, so a shrub that flushes twice with the rains gets two short seasons. A run that reaches the new year is carried across it when the next visit is within 31 days. Where runs cut off at the year's first or last visit could add 14 or more days, the value reads "at least N days". |
+| Days carrying leaves (leaf-active) | Each run of consecutive "Leaves" = "yes" visits counts from the midpoint after the last "no" to the midpoint before the next "no", and the runs are summed for the year, so a shrub that flushes twice with the rains gets two short seasons. A run that reaches the new year is carried across it when the next visit is within 31 days. Where runs cut off at the year's first or last visit could add 14 or more days, the value reads "at least N days", and N is the span the visits prove: the days between each run's first and last "yes", with nothing credited for the gaps on either side. |
 | Phenology Clock share | For each week of the year, the share of scored opportunities that were "yes", where one opportunity is one plant, phenophase, year and week. Repeat visits in a week count once, years stay separate, "uncertain" is excluded, and weeks with fewer than 5 opportunities are not drawn. It is a typical-year profile, not a trend. |
-| Trend | The median onset (or leaf-active days) per species and supported year (3 or more plants), then one median per year. A green-up point where half or more of the plants were already greening at the first visit, or a leaf-active point whose spans could run 14 or more days longer, is a bound: it is drawn open and left out. No verdict is given on fewer than 6 solid years. The slope is reported in days per year with a 95% CI; a CI that spans zero is reported as no detectable shift. No direction is claimed when leaving the open points out changes it, or when it is not confirmed with each species compared only with its own other years: the species behind a year median change from year to year. |
-| Latitude gradient | Median green-up against site latitude, with the line fitted only on sites where at least half the plants have a green-up and the median visit interval is 10 days or less; sites with no single green-up day are not plotted. Leaf-active days are shown as markers only, with no line, because they sort by biome; lower-bound sites are drawn open. Either way it mixes species and visit schedules, so it is a descriptive space-for-time pattern, not a controlled comparison or a temperature effect. The single-species view holds the species constant: it needs 6 sites with three supported seasons each, leaves out sites whose leaf-active value is only a low estimate, and reports the slope with its 95% CI and a Spearman rho. |
+| Trend | One point per species and supported year (the median over 3 or more plants). A green-up point where half or more of the plants were already greening at the first visit, or a leaf-active point whose spans could run 14 or more days longer, is a bound: it is drawn open and left out. The fit puts a year effect and a species effect on every solid point, so each species is compared with itself (the species behind a year change from year to year), then draws a line through the year effects. No verdict is given on fewer than 6 linked years. The slope is reported in days per year with a 95% interval that also carries the noise in each year's effect; an interval that spans zero is reported as no detectable shift. No direction is claimed when the fit on every point as recorded does not agree, or when leaving out any single year brings the interval to zero. On RELEASE-2026 no site states a direction. |
+| Latitude gradient | Median green-up against site latitude, with the line fitted only on sites where at least half the plants have a green-up and the median visit interval is 10 days or less; sites with no single green-up day are not plotted, and a site whose median is a range keeps its marker at the median, carries a vertical bar over the range and stays in the fit. Leaf-active days are shown as markers only, with no line, because they sort by biome; lower-bound sites are drawn open. Either way it mixes species and visit schedules, so it is a descriptive space-for-time pattern, not a controlled comparison or a temperature effect. The single-species view holds the species constant: it needs 6 sites with three supported seasons each, leaves out sites whose leaf-active value is only a low estimate, and reports the slope with its 95% CI and a Spearman rho. |
 | Quality checks | Ranked flags (high, warn, info) phrased "verify, not errors"; each lists the records behind it. |
 
 ## Data
@@ -172,7 +182,7 @@ The two headline numbers, median green-up and median leaf-active days, follow a
 written rule sheet, [`scripts/headline_rules.md`](scripts/headline_rules.md).
 `scripts/headline_oracle.R` computes them a second time from that sheet alone, and
 `scripts/verify_bundle.R` fails unless the two agree for every site, site-year,
-plant-year and species.
+plant-year, species and trend.
 
 ## Run it locally
 

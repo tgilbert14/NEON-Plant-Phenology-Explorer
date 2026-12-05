@@ -59,32 +59,45 @@ SITE_INDEX_REQUIRED <- c(
   "greenup_carry_forms", "greenup_carry_share",
   "greenup_lc_share", "greenup_fallback_share", "n_supported_years", "n_leaf_supported_years",
   "n_years_watched", "leaf_active_hi", "leaf_edge_share", "leaf_active_status",
-  "uncertain_share", "year_min", "year_max", "elevation_m"
+  "uncertain_share", "year_min", "year_max", "elevation_m",
+  "greenup_species_raw", "greenup_n_species", "greenup_n_plants", "greenup_n_species_short",
+  "greenup_species_q1", "greenup_species_q3", "greenup_species_min", "greenup_species_max",
+  "greenup_species_near", "greenup_loyo_lo", "greenup_loyo_hi", "greenup_loso_lo",
+  "greenup_loso_hi", "leaf_active_min", "leaf_n_plants", "leaf_loyo_lo", "leaf_loyo_hi"
 )
 IND_SUMMARY_REQUIRED <- c(
   INDS_REQUIRED, "greenup", "flower", "leaf_off", "leaf_active",
   "greenup_n_years", "flower_n_years", "leaf_active_n_years", "n_years",
   "greenup_source", "greenup_lc_years", "n_years_watched",
-  "leaf_active_hi", "leaf_edge_years", "leaf_active_lower_bound"
+  "leaf_active_hi", "leaf_edge_years", "leaf_active_lower_bound",
+  "leaf_active_min", "greenup_upper_bound", "flower_lc_years", "flower_upper_bound"
 )
 GREENUP_SOURCES <- c("bud-break", "young-leaves")
-GREENUP_STATUSES <- c("point", "range", "upper_bound", "short_record", "none")
+GREENUP_STATUSES <- c("point", "range", "upper_bound", "species_spread", "short_record", "none")
 LEAF_STATUSES <- c("point", "lower_bound", "short_record", "none")
 TREND_REQUIRED <- c("scientificName", "year", "onset", "n", "lc_share")
 NATIONAL_REQUIRED <- c(
   "site", "scientificName", "n_ind", "greenup", "greenup_lo", "greenup_hi",
   "greenup_status", "leaf_active", "leaf_active_hi", "leaf_edge_share",
-  "leaf_active_lower_bound", "n_years", "leaf_n_years"
+  "leaf_active_lower_bound", "n_years", "leaf_n_years", "leaf_active_min"
 )
-# Independent oracle comparison, four levels. Each column carries the type both
-# sides are coerced to before the exact comparison: num, lgl or chr.
+# Independent oracle comparison, five levels (scripts/headline_rules.md section
+# 13). Each column carries the type both sides are coerced to before the
+# comparison: num, lgl or chr (exact), or tol (numeric within ORACLE_TOL; the
+# trend slopes and intervals).
 ORACLE_PATH <- "scripts/headline_oracle.R"
 ORACLE_LINES_PER_LEVEL <- 30L
+ORACLE_TOL <- 1e-6
 ORACLE_SITE_COLUMNS <- c(
   median_greenup = "num", greenup_lo = "num", greenup_hi = "num", greenup_status = "chr",
-  median_leaf_active = "num", leaf_active_hi = "num", leaf_active_status = "chr",
-  leaf_edge_share = "num", n_years_watched = "num", n_supported_years = "num",
-  n_leaf_supported_years = "num"
+  greenup_species_raw = "num", greenup_n_species = "num", greenup_n_plants = "num",
+  greenup_n_species_short = "num", greenup_species_q1 = "num", greenup_species_q3 = "num",
+  greenup_species_min = "num", greenup_species_max = "num", greenup_species_near = "num",
+  greenup_loyo_lo = "num", greenup_loyo_hi = "num", greenup_loso_lo = "num",
+  greenup_loso_hi = "num", median_leaf_active = "num", leaf_active_hi = "num",
+  leaf_active_min = "num", leaf_active_status = "chr", leaf_edge_share = "num",
+  leaf_n_plants = "num", leaf_loyo_lo = "num", leaf_loyo_hi = "num",
+  n_years_watched = "num", n_supported_years = "num", n_leaf_supported_years = "num"
 )
 ORACLE_SUPPORT_COLUMNS <- c(
   greenup_reason = "chr", leaf_reason = "chr", greenup_supported = "lgl",
@@ -92,20 +105,29 @@ ORACLE_SUPPORT_COLUMNS <- c(
 )
 ORACLE_PLANT_YEAR_COLUMNS <- c(
   greenup = "num", greenup_lo = "num", greenup_hi = "num", left_censored = "lgl",
-  carryover = "lgl", greenup_source = "chr", leaf_active = "num", leaf_active_hi = "num",
-  leaf_edge_start = "lgl", leaf_edge_end = "lgl", greenup_supported = "lgl",
-  leaf_supported = "lgl"
+  carryover = "lgl", greenup_source = "chr", greenup_phase_gap = "lgl", leaf_active = "num",
+  leaf_active_hi = "num", leaf_active_min = "num", leaf_edge_start = "lgl",
+  leaf_edge_end = "lgl", greenup_supported = "lgl", leaf_supported = "lgl"
 )
 ORACLE_SPECIES_COLUMNS <- c(
   n_ind = "num", greenup = "num", greenup_lo = "num", greenup_hi = "num",
   greenup_status = "chr", lc_share = "num", leaf_active = "num", leaf_active_hi = "num",
-  leaf_active_lower_bound = "lgl", leaf_edge_share = "num", n_years = "num",
-  leaf_n_years = "num"
+  leaf_active_min = "num", leaf_active_lower_bound = "lgl", leaf_edge_share = "num",
+  n_years = "num", leaf_n_years = "num"
 )
+# trend (key site, metric): the verdict of section 9 for each site and both
+# metrics, "greenup" and "leaf_active"
+ORACLE_TREND_COLUMNS <- c(
+  verdict = "chr", reason = "chr", ny = "num", n_species = "num", n_points = "num",
+  species_min = "num", species_max = "num", n_left_out = "num", loyo_same = "num",
+  loyo_n = "num", slope = "tol", lo = "tol", hi = "tol", slope_all = "tol",
+  lo_all = "tol", hi_all = "tol"
+)
+TREND_FIELDS <- names(ORACLE_TREND_COLUMNS)
 SEARCH_TAXA_REQUIRED <- c(
   "scientificName", "growthForm", "site", "state", "lat", "lng",
   "elevation_m", "n_ind", "greenup", "flower", "leaf_active",
-  "leaf_active_lower_bound", "year_min", "year_max", "name"
+  "leaf_active_lower_bound", "leaf_active_min", "year_min", "year_max", "name"
 )
 SEARCH_SITES_REQUIRED <- c(
   "site", "median_greenup", "median_leaf_active", "greenup_hi", "n_species",
@@ -159,6 +181,11 @@ check_greenup_bracket <- function(x, label, value_col, keys) {
   if (any(upper))
     note(sprintf("%s upper_bound rows must have %s NA, greenup_lo NA and a finite greenup_hi: %s",
                  label, value_col, show_keys(keys[upper])))
+  # species_spread (section 6) publishes no day: value, lo and hi are all NA
+  spread <- st == "species_spread" & !(is.na(v) & is.na(lo) & is.na(hi))
+  if (any(spread))
+    note(sprintf("%s species_spread rows must have %s, greenup_lo and greenup_hi NA: %s",
+                 label, value_col, show_keys(keys[spread])))
   invisible(NULL)
 }
 
@@ -170,7 +197,7 @@ check_greenup_bracket <- function(x, label, value_col, keys) {
 # "SITE:key:column" (the key part is omitted at site level, where it is the site).
 coerce_as <- function(x, type) {
   switch(type,
-         num = suppressWarnings(as.numeric(as.character(x))),
+         num = , tol = suppressWarnings(as.numeric(as.character(x))),
          lgl = as.logical(if (is.factor(x)) as.character(x) else x),
          chr = as.character(x),
          stop(sprintf("unknown comparison type %s", type), call. = FALSE))
@@ -205,17 +232,19 @@ compare_oracle <- function(app, oracle, keys, columns, app_label) {
     if (!column %in% names(oracle)) { out <- c(out, sprintf("oracle lacks column %s", column)); next }
     a <- coerce_as(app[[column]], columns[[column]])[ai]
     o <- coerce_as(oracle[[column]], columns[[column]])[oi]
-    bad <- !same_value(a, o)
+    bad <- if (identical(columns[[column]], "tol"))
+      !((is.na(a) & is.na(o)) | (!is.na(a) & !is.na(o) & abs(a - o) <= ORACLE_TOL)) else !same_value(a, o)
+    bad[is.na(bad)] <- TRUE
     if (any(bad))
       out <- c(out, show(both[bad], column, sprintf("%s=%s oracle=%s", app_label, a[bad], o[bad])))
   }
   out
 }
 oracle_mismatches <- list(site = character(0), support = character(0),
-                          plant_years = character(0), species = character(0))
+                          plant_years = character(0), species = character(0), trend = character(0))
 # oracle rows compared per level, printed as a receipt so a passing log shows the
 # comparison ran rather than staying silent
-oracle_rows <- c(site = 0L, support = 0L, plant_years = 0L, species = 0L)
+oracle_rows <- c(site = 0L, support = 0L, plant_years = 0L, species = 0L, trend = 0L)
 add_oracle_mismatches <- function(level, lines)
   oracle_mismatches[[level]] <<- c(oracle_mismatches[[level]], lines)
 
@@ -235,6 +264,123 @@ if (!file.exists(ORACLE_PATH)) {
 }
 oracle_site_rows <- list()
 oracle_species_rows <- list()
+
+# one trend_verdict() as a row of the trend level (key site, metric)
+trend_row <- function(site, metric, v) {
+  row <- data.frame(site = site, metric = metric, stringsAsFactors = FALSE)
+  for (f in TREND_FIELDS) row[[f]] <- if (is.null(v[[f]])) NA else v[[f]]
+  row$reason <- as.character(row$reason)
+  row
+}
+leaf_py_checked <- 0L
+
+# ---- threshold sensitivity, per bundle -----------------------------------------
+# Report only (printed as the last section): how far the site headlines move when
+# one threshold moves one notch. It runs by default when its added wall time is
+# under SENS_DEFAULT_MAX_SECONDS (SENS_DEFAULT records the measured choice);
+# PHE_SENS=1 turns it on and PHE_SENS=0 off. PHE_SENS_FULL=1 adds the rows that
+# rebuild the plant-year table (about a second per site per row).
+SENS_DEFAULT_MAX_SECONDS <- 60
+# measured 2026-12-05 on all 46 bundles: about 18 s added (3:29 against 3:10)
+SENS_DEFAULT <- TRUE
+SENS_ON <- switch(Sys.getenv("PHE_SENS", ""), "1" = TRUE, "0" = FALSE, SENS_DEFAULT)
+SENS_FULL <- SENS_ON && identical(Sys.getenv("PHE_SENS_FULL", ""), "1")
+sens_results <- list()
+sens_seconds <- 0
+sens_error <- NULL
+# stage: "support" recomputes site_year_support(), "vote" only the site
+# summaries, "onsets" the plant-year table as well
+sens_row <- function(label, set, stage) list(label = label, set = set, stage = stage)
+SENS_ROWS <- list(
+  sens_row("SUPPORT_WEEK_RATIO 0.70", list(SUPPORT_WEEK_RATIO = 0.70), "support"),
+  sens_row("SUPPORT_WEEK_RATIO 0.80", list(SUPPORT_WEEK_RATIO = 0.80), "support"),
+  sens_row("SUPPORT_LATE_START 23", list(SUPPORT_LATE_START = 23), "support"),
+  sens_row("SUPPORT_LATE_START 37", list(SUPPORT_LATE_START = 37), "support"),
+  sens_row("LATE_START_LC 0.4", list(LATE_START_LC = 0.4), "support"),
+  sens_row("LATE_START_LC 0.6", list(LATE_START_LC = 0.6), "support"),
+  sens_row("LATE_START_COVERAGE 0.4", list(LATE_START_COVERAGE = 0.4), "support"),
+  sens_row("LATE_START_COVERAGE 0.6", list(LATE_START_COVERAGE = 0.6), "support"),
+  sens_row("SPECIES_MIN_PLANTS 2", list(SPECIES_MIN_PLANTS = 2L), "vote"),
+  sens_row("SPECIES_MIN_PLANTS 4", list(SPECIES_MIN_PLANTS = 4L), "vote"),
+  sens_row("BOUND_POINT_TOL 12", list(BOUND_POINT_TOL = 12), "vote"),
+  sens_row("BOUND_POINT_TOL 16", list(BOUND_POINT_TOL = 16), "vote"))
+if (SENS_FULL) SENS_ROWS <- c(SENS_ROWS, list(
+  sens_row("AUTUMN_SHARE, CARRY_FORM_SHARE 0.30", list(AUTUMN_SHARE = 0.30, CARRY_FORM_SHARE = 0.30), "onsets"),
+  sens_row("AUTUMN_SHARE, CARRY_FORM_SHARE 0.40", list(AUTUMN_SHARE = 0.40, CARRY_FORM_SHARE = 0.40), "onsets"),
+  sens_row("AUTUMN_MIN_N, CARRY_FORM_MIN_N 8", list(AUTUMN_MIN_N = 8, CARRY_FORM_MIN_N = 8), "onsets"),
+  sens_row("AUTUMN_MIN_N, CARRY_FORM_MIN_N 12", list(AUTUMN_MIN_N = 12, CARRY_FORM_MIN_N = 12), "onsets"),
+  sens_row("CARRYOVER_GAP 24", list(CARRYOVER_GAP = 24), "onsets"),
+  sens_row("CARRYOVER_GAP 38", list(CARRYOVER_GAP = 38), "onsets")))
+# evaluate expr with the named helper constants set, then put them back
+sens_with <- function(values, expr) {
+  old <- mget(names(values), envir = globalenv())
+  on.exit(for (nm in names(old)) assign(nm, old[[nm]], envir = globalenv()), add = TRUE)
+  for (nm in names(values)) assign(nm, values[[nm]], envir = globalenv())
+  force(expr)
+}
+# the site headlines of sections 6 and 8 from a plant-year table and a support
+# table, as site_phe_summary() builds them; anchor = the number the label prints
+# (section 8c's anchor for green-up; the value, or min for a leaf lower bound)
+sens_headline <- function(ko, sup, taxa, inds) {
+  ko$greenup_supported <- ko$year %in% sup$year[sup$greenup_supported]
+  ko$leaf_supported <- ko$year %in% sup$year[sup$leaf_supported]
+  ksup <- ko[ko$greenup_supported & is.finite(ko$greenup) & !gap_flag(ko), , drop = FALSE]
+  kleaf <- ko[ko$leaf_supported & is.finite(ko$leaf_active) & ko$individualID %in% inds$individualID, , drop = FALSE]
+  b <- greenup_bounds_species(ksup, taxa)
+  l <- leaf_bounds(kleaf)
+  if (nrow(sup) > 0L && all(sup$greenup_reason == "short_record")) {
+    b$status <- "short_record"; b$value <- b$lo <- b$hi <- b$value_raw <- NA_real_
+    l$status <- "short_record"; l$value <- l$hi <- l$min <- NA_real_
+  }
+  list(gu_status = b$status,
+       gu_label = greenup_label(b$value, b$lo, b$hi, b$status, nrow(sup), b$q1, b$q3, b$n_species,
+                                b$sp_min, b$sp_max) %||% NA_character_,
+       gu_anchor = if (identical(b$status, "upper_bound")) b$hi else b$value_raw,
+       la_status = l$status, la_label = leaf_label(l$value, l$status, l$min) %||% NA_character_,
+       la_anchor = if (identical(l$status, "lower_bound")) l$min else l$value,
+       gsup = stats::setNames(sup$greenup_supported, sup$year),
+       lsup = stats::setNames(sup$leaf_supported, sup$year))
+}
+# site-years within one notch of a support cut (the notches of SENS_ROWS)
+sens_near <- function(code, sup) {
+  out <- list()
+  add <- function(i, what) out[[length(out) + 1L]] <<- data.frame(
+    site = code, year = sup$year[i], cut = what, greenup_supported = sup$greenup_supported[i],
+    leaf_supported = sup$leaf_supported[i], stringsAsFactors = FALSE)
+  late <- sup$first_doy - sup$typical_first
+  for (i in seq_len(nrow(sup))) {
+    wr <- sup$week_ratio[i]
+    if (is.finite(wr) && abs(wr - SUPPORT_WEEK_RATIO) <= 0.05 + 1e-9)
+      add(i, sprintf("week ratio %.4f (cut %.2f)", wr, SUPPORT_WEEK_RATIO))
+    if (is.finite(late[i]) && abs(late[i] - SUPPORT_LATE_START) <= 7)
+      add(i, sprintf("first visit %d days late (cut %d)", as.integer(late[i]), as.integer(SUPPORT_LATE_START)))
+    # the truncation shares matter only in a year that is late, or a notch from it
+    if (is.finite(late[i]) && late[i] > SUPPORT_LATE_START - 7) {
+      if (is.finite(sup$lc_share[i]) && abs(sup$lc_share[i] - LATE_START_LC) <= 0.1 + 1e-9)
+        add(i, sprintf("censored share %.3f (cut %.1f)", sup$lc_share[i], LATE_START_LC))
+      if (is.finite(sup$greenup_coverage_ratio[i]) && abs(sup$greenup_coverage_ratio[i] - LATE_START_COVERAGE) <= 0.1 + 1e-9)
+        add(i, sprintf("coverage ratio %.3f (cut %.1f)", sup$greenup_coverage_ratio[i], LATE_START_COVERAGE))
+      if (is.finite(sup$leaf_first_share[i]) && abs(sup$leaf_first_share[i] - LATE_START_LC) <= 0.1 + 1e-9)
+        add(i, sprintf("in leaf at first visit %.3f (cut %.1f)", sup$leaf_first_share[i], LATE_START_LC))
+    }
+  }
+  if (length(out)) do.call(rbind, out) else NULL
+}
+sens_site <- function(code, obs, ko, sup, inds, gtr, ltr, trend) {
+  taxa <- plant_taxa(obs)
+  base <- sens_headline(ko, sup, taxa, inds)
+  variants <- lapply(SENS_ROWS, function(r) sens_with(r$set, switch(r$stage,
+    support = sens_headline(ko, site_year_support(obs, gu = ko), taxa, inds),
+    vote = sens_headline(ko, sup, taxa, inds),
+    onsets = { ko2 <- key_onsets(obs); sens_headline(ko2, site_year_support(obs, gu = ko2), taxa, inds) })))
+  names(variants) <- vapply(SENS_ROWS, `[[`, "", "label")
+  # the trend rule without the one-year-out check
+  no1 <- c(greenup = trend_verdict(gtr, one_year_check = FALSE)$verdict,
+           leaf_active = trend_verdict(ltr, one_year_check = FALSE)$verdict)
+  with1 <- if (!is.null(trend)) stats::setNames(trend$verdict, trend$metric)
+           else c(greenup = NA_character_, leaf_active = NA_character_)
+  list(base = base, variants = variants, trend_with = with1, trend_without = no1, near = sens_near(code, sup))
+}
 
 # ---- site bundles -----------------------------------------------------------
 site_files <- list.files("data/sites", pattern = "\\.rds$", full.names = TRUE)
@@ -319,7 +465,8 @@ for (path in site_files) {
       cols <- intersect(c("greenup", "flower", "leaf_off", "leaf_active", "greenup_source", "greenup_n_years",
                           "flower_n_years", "leaf_active_n_years", "greenup_lc_years", "n_years",
                           "n_years_watched", "leaf_active_hi", "leaf_edge_years",
-                          "leaf_active_lower_bound"), names(bundle$ind_summary))
+                          "leaf_active_lower_bound", "leaf_active_min", "greenup_upper_bound",
+                          "flower_lc_years", "flower_upper_bound"), names(bundle$ind_summary))
       a <- as.data.frame(fresh)[order(fresh$individualID), cols, drop = FALSE]
       b <- as.data.frame(bundle$ind_summary)[order(bundle$ind_summary$individualID), cols, drop = FALSE]
       if (nrow(a) != nrow(b) || !isTRUE(all.equal(a, b, check.attributes = FALSE)))
@@ -348,8 +495,64 @@ for (path in site_files) {
         any(!bundle$trend$year %in% sup$year[sup$greenup_supported]))
       note(sprintf("%s trend contains an unsupported site-year", path))
   }
-  # independent oracle, levels b (support) and c (plant-years) per bundle; the
-  # site and species rows are kept for the index comparisons below
+  # the site-year support, the plant-year table and both trend verdicts under the
+  # current helpers, computed once per bundle: the oracle levels, the plant-year
+  # invariant and the sensitivity table below all read them
+  obs_cmp <- NULL; app_support <- NULL; app_py_all <- NULL; la_tr <- NULL; app_trend <- NULL
+  if (is.data.frame(bundle$obs)) {
+    obs_cmp <- bundle$obs
+    for (cc in c("phenophaseName", "status", "intensity", "growthForm"))
+      if (cc %in% names(obs_cmp)) obs_cmp[[cc]] <- as.character(obs_cmp[[cc]])
+    obs_cmp <- normalize_doy(obs_cmp)
+    app_support <- tryCatch(site_year_support(obs_cmp), error = function(e) e)
+    if (inherits(app_support, "error")) {
+      note(sprintf("%s site_year_support failed: %s", path, conditionMessage(app_support)))
+      app_support <- NULL
+    }
+    app_py_all <- tryCatch(key_onsets(obs_cmp, support = app_support), error = function(e) e)
+    if (inherits(app_py_all, "error")) {
+      note(sprintf("%s key_onsets failed: %s", path, conditionMessage(app_py_all)))
+      app_py_all <- NULL
+    }
+  }
+  # section 7: the span the visits prove <= leaf_active <= the edge-filled span,
+  # on every plant-year with a leaf row
+  if (!is.null(app_py_all) && "leaf_active" %in% names(app_py_all)) {
+    la_py <- app_py_all$leaf_active
+    mn_py <- app_py_all$leaf_active_min %||% rep(NA_real_, nrow(app_py_all))
+    hi_py <- app_py_all$leaf_active_hi %||% rep(NA_real_, nrow(app_py_all))
+    has_leaf <- is.finite(la_py)
+    bad <- has_leaf & !(is.finite(mn_py) & is.finite(hi_py) & mn_py <= la_py & la_py <= hi_py)
+    leaf_py_checked <- leaf_py_checked + sum(has_leaf)
+    if (any(bad))
+      note(sprintf("%s has %d plant-year(s) without leaf_active_min <= leaf_active <= leaf_active_hi, e.g. %s %s",
+                   path, sum(bad), app_py_all$individualID[bad][1], app_py_all$year[bad][1]))
+  }
+  if (!is.null(obs_cmp) && !is.null(app_support) && (!is.null(oracle_env) || SENS_ON)) {
+    la_tr <- tryCatch(leaf_active_trend(obs_cmp, support = app_support), error = function(e) e)
+    if (inherits(la_tr, "error")) {
+      note(sprintf("%s leaf_active_trend failed: %s", path, conditionMessage(la_tr)))
+      la_tr <- NULL
+    }
+    gv <- tryCatch(trend_verdict(bundle$trend), error = function(e) e)
+    lv <- tryCatch(trend_verdict(la_tr), error = function(e) e)
+    if (inherits(gv, "error") || inherits(lv, "error")) {
+      note(sprintf("%s trend_verdict failed: %s", path,
+                   conditionMessage(if (inherits(gv, "error")) gv else lv)))
+    } else {
+      app_trend <- rbind(trend_row(code, "greenup", gv), trend_row(code, "leaf_active", lv))
+    }
+  }
+  if (SENS_ON && is.null(sens_error) && !is.null(app_py_all) && !is.null(app_support) &&
+      is.data.frame(bundle$inds)) {
+    t_sens <- Sys.time()
+    got <- tryCatch(sens_site(code, obs_cmp, app_py_all, app_support, bundle$inds, bundle$trend, la_tr,
+                              app_trend), error = function(e) e)
+    if (inherits(got, "error")) sens_error <- conditionMessage(got) else sens_results[[code]] <- got
+    sens_seconds <- sens_seconds + as.numeric(difftime(Sys.time(), t_sens, units = "secs"))
+  }
+  # independent oracle, levels b (support), c (plant-years) and e (trend) per
+  # bundle; the site and species rows are kept for the index comparisons below
   if (!is.null(oracle_env) && is.data.frame(bundle$obs)) {
     tables <- tryCatch(oracle_env$headline_oracle_tables(bundle), error = function(e) e)
     if (inherits(tables, "error")) {
@@ -359,25 +562,17 @@ for (path in site_files) {
       oracle_species_rows[[code]] <- tables$species
       oracle_rows[["support"]] <- oracle_rows[["support"]] + nrow(tables$support)
       oracle_rows[["plant_years"]] <- oracle_rows[["plant_years"]] + nrow(tables$plant_years)
-      obs_cmp <- bundle$obs
-      for (cc in c("phenophaseName", "status", "intensity", "growthForm"))
-        if (cc %in% names(obs_cmp)) obs_cmp[[cc]] <- as.character(obs_cmp[[cc]])
-      obs_cmp <- normalize_doy(obs_cmp)
-      app_support <- tryCatch(site_year_support(obs_cmp), error = function(e) e)
-      if (inherits(app_support, "error")) {
-        note(sprintf("%s site_year_support failed: %s", path, conditionMessage(app_support)))
-      } else {
-        app_support <- as.data.frame(app_support)
-        app_support$site <- rep(code, nrow(app_support))
+      oracle_rows[["trend"]] <- oracle_rows[["trend"]] +
+        (if (is.data.frame(tables$trend)) nrow(tables$trend) else 0L)
+      if (!is.null(app_support)) {
+        app_s <- as.data.frame(app_support)
+        app_s$site <- rep(code, nrow(app_s))
         add_oracle_mismatches("support", compare_oracle(
-          app_support, tables$support, c("site", "year"), ORACLE_SUPPORT_COLUMNS,
+          app_s, tables$support, c("site", "year"), ORACLE_SUPPORT_COLUMNS,
           "site_year_support"))
       }
-      app_py <- tryCatch(key_onsets(obs_cmp), error = function(e) e)
-      if (inherits(app_py, "error")) {
-        note(sprintf("%s key_onsets failed: %s", path, conditionMessage(app_py)))
-      } else {
-        app_py <- as.data.frame(app_py)
+      if (!is.null(app_py_all)) {
+        app_py <- as.data.frame(app_py_all)
         keep <- is.finite(app_py$greenup %||% rep(NA_real_, nrow(app_py))) |
           is.finite(app_py$leaf_active %||% rep(NA_real_, nrow(app_py)))
         app_py <- app_py[keep, , drop = FALSE]
@@ -386,6 +581,9 @@ for (path in site_files) {
           app_py, tables$plant_years, c("site", "individualID", "year"),
           ORACLE_PLANT_YEAR_COLUMNS, "key_onsets"))
       }
+      if (!is.null(app_trend))
+        add_oracle_mismatches("trend", compare_oracle(
+          app_trend, tables$trend, c("site", "metric"), ORACLE_TREND_COLUMNS, "trend_verdict"))
     }
   }
   if (!is.data.frame(bundle$ind_summary) || rows_of(bundle$ind_summary) <= 0L) {
@@ -460,6 +658,7 @@ for (path in site_files) {
 }
 cat(sprintf("bundles: %d expected, %d loaded with required container\n",
             length(EXPECTED_SITES), loaded))
+cat(sprintf("plant-years: leaf_active_min <= leaf_active <= leaf_active_hi checked on %d\n", leaf_py_checked))
 
 # ---- indexes and demo -------------------------------------------------------
 load_index <- function(path) {
@@ -526,6 +725,30 @@ if (!is.null(site_index)) {
       bad <- !is.na(es) & !(is.finite(es) & es >= 0 & es <= 1)
       if (any(bad))
         note(sprintf("site_index leaf_edge_share must be within [0, 1] or NA; fails at: %s",
+                     show_keys(as.character(site_index$site)[bad])))
+    }
+    # species_spread (section 6): no day is published, and the middle half of the
+    # voting species' days is ordered
+    if (all(c("greenup_status", "median_greenup", "greenup_lo", "greenup_hi",
+              "greenup_species_q1", "greenup_species_q3") %in% names(site_index))) {
+      sp_rows <- as.character(site_index$greenup_status) %in% "species_spread"
+      q1 <- suppressWarnings(as.numeric(site_index$greenup_species_q1))
+      q3 <- suppressWarnings(as.numeric(site_index$greenup_species_q3))
+      bad <- sp_rows & !(is.na(site_index$median_greenup) & is.na(site_index$greenup_lo) &
+                           is.na(site_index$greenup_hi) & is.finite(q1) & is.finite(q3) & q1 <= q3)
+      if (any(bad))
+        note(sprintf("site_index species_spread rows need median_greenup, greenup_lo and greenup_hi NA and q1 <= q3: %s",
+                     show_keys(as.character(site_index$site)[bad])))
+    }
+    # section 8c: every leave-one-out pair is both NA or lo <= hi
+    for (pair in list(c("greenup_loyo_lo", "greenup_loyo_hi"), c("greenup_loso_lo", "greenup_loso_hi"),
+                      c("leaf_loyo_lo", "leaf_loyo_hi"))) {
+      if (!all(pair %in% names(site_index))) next
+      lo_p <- suppressWarnings(as.numeric(site_index[[pair[[1L]]]]))
+      hi_p <- suppressWarnings(as.numeric(site_index[[pair[[2L]]]]))
+      bad <- !((is.na(lo_p) & is.na(hi_p)) | (is.finite(lo_p) & is.finite(hi_p) & lo_p <= hi_p))
+      if (any(bad))
+        note(sprintf("site_index %s and %s must both be NA or ordered lo <= hi: %s", pair[[1L]], pair[[2L]],
                      show_keys(as.character(site_index$site)[bad])))
     }
     if ("uncertain_share" %in% names(site_index)) {
@@ -748,11 +971,89 @@ if (!file.exists("manifest.json")) {
   }
 }
 
-if (length(problems)) {
-  for (problem in problems)
-    cat(sprintf("::error title=Phenology release verification::%s\n", problem))
+for (problem in problems)
+  cat(sprintf("::error title=Phenology release verification::%s\n", problem))
+
+# ---- threshold sensitivity (report only) -------------------------------------
+# Last section. It never adds a problem, writes no file and compares no bytes;
+# when it cannot be computed it prints one warning line.
+sens_report <- function() {
+  if (!SENS_ON) {
+    cat(if (SENS_DEFAULT) "\nthreshold sensitivity: off (PHE_SENS=0); unset PHE_SENS to print it\n"
+        else sprintf("\nthreshold sensitivity: off by default (it adds more than %d s); run with PHE_SENS=1 to print it\n",
+                     as.integer(SENS_DEFAULT_MAX_SECONDS)))
+    return(invisible(NULL))
+  }
+  t0 <- Sys.time()
+  if (!is.null(sens_error)) stop(sens_error, call. = FALSE)
+  if (!length(sens_results)) stop("no bundle could be summarised", call. = FALSE)
+  sites <- names(sens_results)
+  move_txt <- function(site, metric, a, b) sprintf("%s %s %s to %s", site, metric,
+    if (is.finite(a)) as.character(as.integer(a)) else "NA", if (is.finite(b)) as.character(as.integer(b)) else "NA")
+  rows <- lapply(names(sens_results[[1]]$variants), function(lab) {
+    flips_g <- 0L; flips_l <- 0L; ch_g <- 0L; ch_l <- 0L; big <- 0L; best <- 0; best_txt <- "none"
+    for (site in sites) {
+      b <- sens_results[[site]]$base; v <- sens_results[[site]]$variants[[lab]]
+      yrs <- intersect(names(b$gsup), names(v$gsup))
+      flips_g <- flips_g + sum(b$gsup[yrs] != v$gsup[yrs]); flips_l <- flips_l + sum(b$lsup[yrs] != v$lsup[yrs])
+      for (m in c("gu", "la")) {
+        lab_b <- b[[paste0(m, "_label")]]; lab_v <- v[[paste0(m, "_label")]]
+        if (identical(lab_b, lab_v)) next
+        if (m == "gu") ch_g <- ch_g + 1L else ch_l <- ch_l + 1L
+        a0 <- b[[paste0(m, "_anchor")]]; a1 <- v[[paste0(m, "_anchor")]]
+        d <- if (is.finite(a0) && is.finite(a1)) abs(a1 - a0) else NA_real_
+        if (!identical(b[[paste0(m, "_status")]], v[[paste0(m, "_status")]]) || (is.finite(d) && d >= 7)) big <- big + 1L
+        if (is.finite(d) && d > best) { best <- d; best_txt <- move_txt(site, if (m == "gu") "green-up" else "leaf", a0, a1) }
+      }
+    }
+    sprintf("%-36s %5d %5d  %5d %5d  %7d   %s", lab, flips_g, flips_l, ch_g, ch_l, big, best_txt)
+  })
+  cat("\nthreshold sensitivity (report only; it never changes the exit status)\n")
+  cat(sprintf("%-36s %11s  %11s  %7s   %s\n", "", "flags flip", "labels", "moved", ""))
+  cat(sprintf("%-36s %5s %5s  %5s %5s  %7s   %s\n", "row", "gu", "leaf", "gu", "leaf", ">=7d/st", "largest move"))
+  for (r in rows) cat(r, "\n", sep = "")
+  # method rows
+  wo <- do.call(rbind, lapply(sites, function(site) {
+    r <- sens_results[[site]]
+    data.frame(site = site, metric = c("greenup", "leaf_active"), with = unname(r$trend_with[c("greenup", "leaf_active")]),
+               without = unname(r$trend_without[c("greenup", "leaf_active")]), stringsAsFactors = FALSE) }))
+  changed <- wo[!same_value(wo$with, wo$without), , drop = FALSE]
+  cat(sprintf("%-36s trend verdicts that change: green-up %d, leaf %d%s\n", "method: trend without one-year-out",
+              sum(changed$metric == "greenup"), sum(changed$metric == "leaf_active"),
+              if (nrow(changed)) paste0(" (", paste(sprintf("%s %s %s to %s", changed$site,
+                ifelse(changed$metric == "greenup", "green-up", "leaf"), changed$with, changed$without), collapse = "; "), ")") else ""))
+  lat_txt <- tryCatch({
+    if (!exists("DISCONTINUED_SITES")) source("R/sampling_notes.R")
+    si <- as.data.frame(site_index)
+    lat <- neon_sites$lat[match(si$site, neon_sites$site)]
+    plotted <- si$greenup_status %in% c("point", "range") & is.finite(si$median_greenup) & is.finite(lat) &
+      !(si$site %in% DISCONTINUED_SITES)
+    fit_in <- plotted & is.finite(si$gu_share) & si$gu_share >= 0.5 &
+      is.finite(si$median_visit_interval) & si$median_visit_interval <= 10
+    slope <- function(k) unname(stats::coef(stats::lm(si$median_greenup[k] ~ lat[k]))[2])
+    no_range <- fit_in & si$greenup_status != "range"
+    sprintf("slope %.2f to %.2f days per degree north (%d to %d sites)", slope(fit_in), slope(no_range),
+            sum(fit_in), sum(no_range))
+  }, error = function(e) sprintf("not computed (%s)", conditionMessage(e)))
+  cat(sprintf("%-36s %s\n", "method: latitude fit without ranges", lat_txt))
+  near <- do.call(rbind, lapply(sens_results, `[[`, "near"))
+  cat("\nnearest the cut (site-years within one notch of a support cut; flags green-up/leaf)\n")
+  if (is.null(near) || !nrow(near)) cat("  none\n") else {
+    near <- near[order(near$site, near$year, method = "radix"), , drop = FALSE]
+    for (i in seq_len(nrow(near)))
+      cat(sprintf("  %s %d  %-40s %s/%s\n", near$site[i], as.integer(near$year[i]), near$cut[i],
+                  if (near$greenup_supported[i]) "supported" else "not", if (near$leaf_supported[i]) "supported" else "not"))
+  }
+  total <- sens_seconds + as.numeric(difftime(Sys.time(), t0, units = "secs"))
+  cat(sprintf("threshold sensitivity added %.1f s (%d rows%s)\n", total, length(SENS_ROWS),
+              if (SENS_FULL) ", full" else "; PHE_SENS_FULL=1 adds the plant-year rows"))
+  invisible(NULL)
+}
+sens_ok <- tryCatch({ sens_report(); TRUE }, error = function(e) {
+  cat(sprintf("\nthreshold sensitivity: warning, not computed (%s)\n", conditionMessage(e))); FALSE })
+
+if (length(problems))
   stop(sprintf("Phenology release verification FAILED with %d problem(s).",
                length(problems)), call. = FALSE)
-}
 
 cat("\nPhenology release verification PASSED: 46 bundles, indexes, demo, and exact manifest.\n")

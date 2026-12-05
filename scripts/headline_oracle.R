@@ -3,9 +3,11 @@
 #
 # Why this file exists: the release gate used to re-run the app's own helpers on the
 # observations, so a bug in a helper reproduced itself and passed. This oracle is written
-# from the signed-off written rules only (the scripts/headline_rules.md contract, sections 0 to 8b and 10) and does
-# not call or copy anything in R/. Two separate implementations must agree for the gate to
-# pass. Base R only, so it cannot inherit a package-level behaviour from the app either.
+# from the signed-off written rules only (the scripts/headline_rules.md contract, sections
+# 0 to 10 with 3b, 8b and 8c, returning the tables of section 13; sections 11 and 12 are not
+# part of it) and does not call or copy anything in R/. It builds its own trend points and
+# verdict (section 9). Two separate implementations must agree for the gate to pass. Base R
+# only, so it cannot inherit a package-level behaviour from the app either.
 #
 # Isolation: the file is meant to be loaded into an environment whose parent is base R
 # only, so nothing from the app, a package or the global workspace can leak in. Every
@@ -18,7 +20,7 @@
 #   oracle$headline_oracle_site(readRDS("data/sites/SRER.rds"))
 #   paths <- list.files("data/sites", pattern = "[.]rds$", full.names = TRUE)
 #   oracle$headline_oracle(paths)        # one row per site
-#   oracle$headline_oracle_all(paths)    # list(site, species, plant_years, support)
+#   oracle$headline_oracle_all(paths)    # list(site, species, plant_years, support, trend)
 
 ORACLE_BUDBREAK <- c("Breaking leaf buds", "Initial growth", "Emerging needles",
                      "Breaking needle buds")
@@ -157,7 +159,8 @@ oracle_all_onsets <- function(o) {
 
 # Section 3. Green-up per plant-year: earliest bud-break onset, else the Young leaves onset
 # for drought deciduous broadleaf plants. Also returns the relevant-phase plant-years that
-# section 4 needs for the carry-over share.
+# section 4 needs for the carry-over share. `phase` records the phase P the green-up came
+# from, which section 3b needs.
 oracle_greenup <- function(ons, forms) {
   ons$form <- as.vector(forms[ons$id])
   is_ddb <- !is.na(ons$form) & ons$form == ORACLE_DDB
@@ -177,7 +180,7 @@ oracle_greenup <- function(ons, forms) {
     sub <- sub[!duplicated(paste(sub$id, sub$year, sep = "\r")), ]
     data.frame(id = sub$id, year = sub$year, greenup = sub$onset, lo = sub$lo, hi = sub$hi,
                left_censored = sub$left_censored, carryover = sub$carryover,
-               source = rep(source, nrow(sub)), stringsAsFactors = FALSE)
+               source = rep(source, nrow(sub)), phase = sub$phase, stringsAsFactors = FALSE)
   }
   bb <- pick(rel[rel$phase %in% ORACLE_BUDBREAK, ], "bud-break")
   yl <- pick(rel[rel$phase == ORACLE_FALLBACK, ], "young-leaves")
@@ -185,6 +188,39 @@ oracle_greenup <- function(ons, forms) {
   gu <- rbind(bb, yl)
   gu$form <- as.vector(forms[gu$id])
   list(greenup = gu[order(gu$id, gu$year), ], scored = scored)
+}
+
+# Section 3b. Phase not recorded before the onset. A = the plant's day numbers that year
+# with a 'yes' or 'no' row for any phenophase; R = its day numbers that year for phase P,
+# any status. A day of A before hi that is not in R is a hole; the flag is set when the
+# recorded days of P around any such hole lie more than 31 days apart (prev falls back to
+# min(A) when no day of R precedes the hole).
+oracle_phase_gap <- function(o, gu) {
+  out <- rep(FALSE, nrow(gu))
+  if (nrow(gu) == 0) return(out)
+  r <- o[is.finite(o$doy) & !is.na(o$year) & o$id %in% gu$id,
+         c("id", "year", "doy", "phase", "status")]
+  idx <- split(seq_len(nrow(r)), paste(r$id, r$year, sep = "\r"))
+  gkey <- paste(gu$id, gu$year, sep = "\r")
+  for (k in seq_len(nrow(gu))) {
+    ii <- idx[[gkey[k]]]
+    if (is.null(ii)) next
+    A <- unique(r$doy[ii][r$status[ii] %in% c("yes", "no")])
+    R <- unique(r$doy[ii][r$phase[ii] %in% gu$phase[k]])
+    hi <- gu$hi[k]
+    U <- A[A < hi & !(A %in% R)]
+    if (length(U) == 0) next
+    for (u in U) {
+      before <- R[R < u]
+      prev <- if (length(before)) max(before) else min(A)
+      nxt <- min(R[R > u])
+      if (nxt - prev > 31) {
+        out[k] <- TRUE
+        break
+      }
+    }
+  }
+  out
 }
 
 # Section 4. Growth forms whose bud-break does not fall in the calendar year: autumn forms
@@ -284,50 +320,123 @@ oracle_greenup_bounds <- function(rows) {
        lo = if (is.finite(lo)) lo else NA_real_, hi = hi, status = status)
 }
 
-# Section 6 for the site: three stages (plant, then species with at least 3 plants,
-# then site), each species one vote.
-oracle_greenup_bounds_species <- function(rows, taxa) {
-  none <- list(value = NA_real_, lo = NA_real_, hi = NA_real_, status = "none")
-  if (nrow(rows) == 0) return(none)
+# Section 6, plant and species stages. One row per named species in `rows`: mid, lo and
+# hi over its plants, its plant count and its count of distinct calendar years. `voters`
+# NULL applies the section 6 rule (3 plants and 2 years); a character vector applies the
+# section 8c refit rule (one of those species, 3 plants, no year floor).
+oracle_species_stage <- function(rows, taxa, voters = NULL) {
+  empty <- data.frame(sp = character(), mid = numeric(), lo = numeric(), hi = numeric(),
+                      n_plants = integer(), years = integer(), vote = logical(),
+                      stringsAsFactors = FALSE)
+  if (nrow(rows) == 0) return(empty)
+  rows$sp <- unname(taxa[rows$id])
+  rows <- rows[!is.na(rows$sp) & nzchar(rows$sp), ]
+  if (nrow(rows) == 0) return(empty)
   lo_in <- ifelse(rows$left_censored, -Inf, rows$lo)
   mid <- round(tapply(rows$greenup, rows$id, stats::median))
-  plo <- tapply(lo_in, rows$id, stats::median)
-  plo <- ifelse(is.finite(plo), round(plo), plo)
-  phi <- round(tapply(rows$hi, rows$id, stats::median))
   ids <- names(mid)
-  sp <- unname(taxa[ids])
-  keep <- !is.na(sp) & nzchar(sp)
-  if (!any(keep)) return(none)
-  n_sp <- tapply(ids[keep], sp[keep], length)
-  ok <- names(n_sp)[n_sp >= 3]
-  if (!length(ok)) return(none)
-  use <- keep & sp %in% ok
-  s_mid <- round(tapply(mid[use], sp[use], stats::median))
-  s_lo <- tapply(plo[use], sp[use], stats::median)
+  plo <- tapply(lo_in, rows$id, stats::median)[ids]
+  plo <- ifelse(is.finite(plo), round(plo), plo)
+  phi <- round(tapply(rows$hi, rows$id, stats::median))[ids]
+  psp <- unname(taxa[ids])
+  s_mid <- round(tapply(as.vector(mid), psp, stats::median))
+  spn <- names(s_mid)
+  s_lo <- tapply(as.vector(plo), psp, stats::median)[spn]
   s_lo <- ifelse(is.finite(s_lo), round(s_lo), s_lo)
-  s_hi <- round(tapply(phi[use], sp[use], stats::median))
-  value <- round(stats::median(s_mid))
-  hi <- round(stats::median(s_hi))
-  lo <- stats::median(s_lo)
-  if (is.finite(lo)) lo <- round(lo)
-  status <- if (lo == -Inf) "upper_bound" else if (hi - lo < 14) "point" else "range"
-  list(value = if (status %in% c("point", "range")) value else NA_real_,
-       lo = if (is.finite(lo)) lo else NA_real_, hi = hi, status = status)
+  s_hi <- round(tapply(as.vector(phi), psp, stats::median))[spn]
+  n_pl <- tapply(ids, psp, length)[spn]
+  n_yr <- tapply(rows$year, rows$sp, function(x) length(unique(x)))[spn]
+  vote <- if (is.null(voters)) n_pl >= 3 & n_yr >= 2 else n_pl >= 3 & spn %in% voters
+  data.frame(sp = spn, mid = as.vector(s_mid), lo = as.vector(s_lo), hi = as.vector(s_hi),
+             n_plants = as.integer(n_pl), years = as.integer(n_yr), vote = as.vector(vote),
+             stringsAsFactors = FALSE)
 }
 
-# Section 6 for the site.
-oracle_greenup_summary <- function(gu, sup, taxa) {
+# Section 6, site stage over the voting species: v, lo and hi.
+oracle_site_stage <- function(sp) {
+  v <- round(stats::median(sp$mid))
+  hi <- round(stats::median(sp$hi))
+  lo <- stats::median(sp$lo)
+  if (is.finite(lo)) lo <- round(lo)
+  list(v = v, lo = lo, hi = hi)
+}
+
+# Section 6 for the site (three stages, each species one vote, with the species spread),
+# and the green-up columns of section 8c. `rows` are the section 6 rows: supported, with a
+# green-up and phase_gap FALSE.
+oracle_greenup_summary <- function(rows, sup, taxa) {
+  out <- data.frame(median_greenup = NA_real_, greenup_lo = NA_real_, greenup_hi = NA_real_,
+                    greenup_status = "none", greenup_species_raw = NA_real_,
+                    greenup_n_species = 0L, greenup_n_plants = 0L,
+                    greenup_n_species_short = 0L, greenup_species_q1 = NA_real_,
+                    greenup_species_q3 = NA_real_, greenup_species_min = NA_real_,
+                    greenup_species_max = NA_real_, greenup_species_near = NA_integer_,
+                    greenup_loyo_lo = NA_real_, greenup_loyo_hi = NA_real_,
+                    greenup_loso_lo = NA_real_, greenup_loso_hi = NA_real_,
+                    stringsAsFactors = FALSE)
   if (nrow(sup) > 0 && all(sup$greenup_reason == "short_record")) {
-    b <- list(value = NA_real_, lo = NA_real_, hi = NA_real_, status = "short_record")
-  } else {
-    b <- oracle_greenup_bounds_species(gu[gu$year %in% sup$year[sup$greenup_reason == "supported"], ], taxa)
+    out$greenup_status <- "short_record"
+    return(out)
   }
-  data.frame(median_greenup = b$value, greenup_lo = b$lo, greenup_hi = b$hi,
-             greenup_status = b$status, stringsAsFactors = FALSE)
+  sp <- oracle_species_stage(rows, taxa)
+  sp <- sp[sp$vote, ]
+  if (nrow(sp) == 0) return(out)
+  s <- oracle_site_stage(sp)
+  near <- sum(abs(sp$mid - s$v) <= 30)
+  q <- round(stats::quantile(sp$mid, c(0.25, 0.75), type = 7, names = FALSE))
+  status <- if (2 * near <= nrow(sp)) "species_spread" else if (s$lo == -Inf) "upper_bound" else
+    if (s$hi - s$lo < 14) "point" else "range"
+  out$greenup_status <- status
+  if (status %in% c("point", "range")) {
+    out$median_greenup <- s$v
+    out$greenup_lo <- s$lo
+  }
+  if (status %in% c("point", "range", "upper_bound")) out$greenup_hi <- s$hi
+  out$greenup_species_raw <- s$v
+  out$greenup_n_species <- nrow(sp)
+  out$greenup_n_plants <- as.integer(sum(sp$n_plants))
+  out$greenup_n_species_short <- as.integer(sum(sp$years < 3))
+  out$greenup_species_q1 <- q[1]
+  out$greenup_species_q3 <- q[2]
+  out$greenup_species_min <- min(sp$mid)
+  out$greenup_species_max <- max(sp$mid)
+  out$greenup_species_near <- as.integer(near)
+
+  # Section 8c. Refits keep the full rows' voting species, each still needing 3 plants in
+  # the remaining rows; the anchor is the refit's v, or its hi for an upper_bound site.
+  voters <- sp$sp
+  anchor <- function(sub) {
+    r <- oracle_species_stage(sub, taxa, voters)
+    r <- r[r$vote, ]
+    if (nrow(r) == 0) return(NA_real_)
+    st <- oracle_site_stage(r)
+    if (status == "upper_bound") st$hi else st$v
+  }
+  # Years left out: each calendar year in which a voting species has a row.
+  rsp <- unname(taxa[rows$id])
+  yrs <- sort(unique(rows$year[!is.na(rsp) & rsp %in% voters]))
+  if (length(yrs) >= 2) {
+    a <- vapply(yrs, function(y) anchor(rows[rows$year != y, ]), 0)
+    a <- a[!is.na(a)]
+    if (length(a)) {
+      out$greenup_loyo_lo <- min(a)
+      out$greenup_loyo_hi <- max(a)
+    }
+  }
+  if (length(voters) >= 2) {
+    a <- vapply(voters, function(v) anchor(rows[is.na(rsp) | rsp != v, ]), 0)
+    a <- a[!is.na(a)]
+    if (length(a)) {
+      out$greenup_loso_lo <- min(a)
+      out$greenup_loso_hi <- max(a)
+    }
+  }
+  out
 }
 
 # Section 7, one plant-year: summed 'yes' runs with midpoint edges, bridged across the
-# year boundary from the neighbouring years' visits, plus the longest span the visits allow.
+# year boundary from the neighbouring years' visits, the span filled out to unbridged year
+# edges (hi) and the span the visits prove (min).
 oracle_leaf_span <- function(d, s, y, prev, nxt) {
   n <- length(d)
   yl <- oracle_ylen(y)
@@ -337,6 +446,8 @@ oracle_leaf_span <- function(d, s, y, prev, nxt) {
   st <- starts[r$values]; en <- ends[r$values]
   a <- ifelse(st == 1, d[1], (d[pmax(st - 1, 1)] + d[st]) / 2)
   b <- ifelse(en == n, d[n], (d[en] + d[pmin(en + 1, n)]) / 2)
+  # leaf_active_min: each run from its first to its last 'yes' day.
+  a_min <- d[st]; b_min <- d[en]
   edge_start <- FALSE; edge_end <- FALSE
   if (s[1]) {
     edge_start <- TRUE
@@ -344,6 +455,7 @@ oracle_leaf_span <- function(d, s, y, prev, nxt) {
       p_rel <- prev$day - oracle_ylen(y - 1)
       if (d[1] - p_rel <= 31) {
         a[1] <- if (prev$yes) 1 else max(1, (p_rel + d[1]) / 2)
+        if (prev$yes) a_min[1] <- 1
         edge_start <- FALSE
       }
     }
@@ -354,13 +466,15 @@ oracle_leaf_span <- function(d, s, y, prev, nxt) {
       q_rel <- nxt$day + yl
       if (q_rel - d[n] <= 31) {
         b[length(b)] <- if (nxt$yes) yl + 1 else min(yl + 1, (d[n] + q_rel) / 2)
+        if (nxt$yes) b_min[length(b_min)] <- yl + 1
         edge_end <- FALSE
       }
     }
   }
   la <- sum(b - a)
   la_hi <- la + (d[1] - 1) * edge_start + (yl + 1 - d[n]) * edge_end
-  c(leaf_active = la, leaf_active_hi = la_hi, edge_start = edge_start, edge_end = edge_end)
+  c(leaf_active = la, leaf_active_hi = la_hi, edge_start = edge_start, edge_end = edge_end,
+    leaf_active_min = sum(b_min - a_min))
 }
 
 # Section 7 for every plant, plus the per plant-year first_in_leaf flag that section 5 uses.
@@ -368,8 +482,8 @@ oracle_leaf <- function(o) {
   k <- o$phase == "Leaves" & o$status %in% c("yes", "no") & is.finite(o$doy) & !is.na(o$year)
   v <- o[k, c("id", "year", "doy", "status")]
   empty <- list(spans = data.frame(id = character(), year = integer(), leaf_active = numeric(),
-                                   leaf_active_hi = numeric(), edge_start = logical(),
-                                   edge_end = logical()),
+                                   leaf_active_hi = numeric(), leaf_active_min = numeric(),
+                                   edge_start = logical(), edge_end = logical()),
                 first = data.frame(id = character(), year = integer(), first_in_leaf = logical()))
   if (nrow(v) == 0) return(empty)
   v$yes <- v$status == "yes"
@@ -391,7 +505,7 @@ oracle_leaf <- function(o) {
   lookup <- stats::setNames(seq_along(groups), names(groups))
   prev_k <- lookup[paste(gid, gyr - 1L, sep = "\r")]
   next_k <- lookup[paste(gid, gyr + 1L, sep = "\r")]
-  m <- matrix(NA_real_, length(groups), 4)
+  m <- matrix(NA_real_, length(groups), 5)
   for (k in seq_along(groups)) {
     ii <- groups[[k]]
     if (!any(v$yes[ii])) next
@@ -408,45 +522,210 @@ oracle_leaf <- function(o) {
   }
   has <- !is.na(m[, 1])
   sp <- data.frame(id = gid[has], year = gyr[has], leaf_active = m[has, 1],
-                   leaf_active_hi = m[has, 2], edge_start = m[has, 3] == 1,
-                   edge_end = m[has, 4] == 1, stringsAsFactors = FALSE)
+                   leaf_active_hi = m[has, 2], leaf_active_min = m[has, 5],
+                   edge_start = m[has, 3] == 1, edge_end = m[has, 4] == 1,
+                   stringsAsFactors = FALSE)
   list(spans = sp, first = first)
 }
 
-# Section 8. Two-stage leaf-active summary, its upper bound and the edge share. `spans`
-# arrives already limited to plants listed in inds. short_record is checked before none.
+# Section 8 value: plant medians rounded, then the rounded median over plants.
+oracle_leaf_value <- function(rows, column) {
+  round(stats::median(round(tapply(rows[[column]], rows$id, stats::median))))
+}
+
+# Section 8. Two-stage leaf-active summary, its upper bound, its proven minimum, the edge
+# share and the section 8c leave-one-year-out columns. `spans` arrives already limited to
+# plants listed in inds. short_record is checked before none.
 oracle_leaf_summary <- function(spans, sup) {
   na_out <- function(status) {
     data.frame(median_leaf_active = NA_real_, leaf_active_hi = NA_real_,
-               leaf_active_status = status, leaf_edge_share = NA_real_,
-               stringsAsFactors = FALSE)
+               leaf_active_min = NA_real_, leaf_active_status = status,
+               leaf_edge_share = NA_real_, leaf_n_plants = 0L, leaf_loyo_lo = NA_real_,
+               leaf_loyo_hi = NA_real_, stringsAsFactors = FALSE)
   }
   if (nrow(sup) > 0 && all(sup$leaf_reason == "short_record")) return(na_out("short_record"))
   ok_years <- sup$year[sup$leaf_reason == "supported"]
   rows <- spans[spans$year %in% ok_years, ]
   if (nrow(rows) == 0) return(na_out("none"))
-  pn <- round(tapply(rows$leaf_active, rows$id, stats::median))
-  pm <- round(tapply(rows$leaf_active_hi, rows$id, stats::median))
-  value <- round(stats::median(pn))
-  hi <- round(stats::median(pm))
-  data.frame(median_leaf_active = value, leaf_active_hi = hi,
-             leaf_active_status = if (hi - value >= 14) "lower_bound" else "point",
-             leaf_edge_share = round(mean(rows$edge_start | rows$edge_end), 3),
-             stringsAsFactors = FALSE)
+  value <- oracle_leaf_value(rows, "leaf_active")
+  hi <- oracle_leaf_value(rows, "leaf_active_hi")
+  mn <- oracle_leaf_value(rows, "leaf_active_min")
+  out <- data.frame(median_leaf_active = value, leaf_active_hi = hi, leaf_active_min = mn,
+                    leaf_active_status = if (hi - value >= 14) "lower_bound" else "point",
+                    leaf_edge_share = round(mean(rows$edge_start | rows$edge_end), 3),
+                    leaf_n_plants = length(unique(rows$id)), leaf_loyo_lo = NA_real_,
+                    leaf_loyo_hi = NA_real_, stringsAsFactors = FALSE)
+  # Section 8c: the section 8 value with one calendar year's rows removed.
+  yrs <- sort(unique(rows$year))
+  if (length(yrs) >= 2) {
+    a <- vapply(yrs, function(y) oracle_leaf_value(rows[rows$year != y, ], "leaf_active"), 0)
+    out$leaf_loyo_lo <- min(a)
+    out$leaf_loyo_hi <- max(a)
+  }
+  out
+}
+
+# Section 9, green-up points: bud-break plant-years after section 4, phase_gap left out,
+# per species x supported year with at least 3 plants.
+oracle_trend_points_greenup <- function(gu, sup, taxa) {
+  empty <- data.frame(sp = character(), year = integer(), onset = numeric(),
+                      hollow = logical(), stringsAsFactors = FALSE)
+  ok <- sup$year[sup$greenup_reason == "supported"]
+  r <- gu[gu$source == "bud-break" & !gu$phase_gap & gu$year %in% ok, ]
+  r$sp <- unname(taxa[r$id])
+  r <- r[!is.na(r$sp) & nzchar(r$sp), ]
+  if (nrow(r) == 0) return(empty)
+  g <- split(seq_len(nrow(r)), paste(r$sp, r$year, sep = "\r"))
+  out <- lapply(g, function(i) {
+    if (length(unique(r$id[i])) < 3) return(NULL)
+    lc_share <- round(mean(r$left_censored[i]), 3)
+    data.frame(sp = r$sp[i[1]], year = r$year[i[1]], onset = round(stats::median(r$greenup[i])),
+               hollow = lc_share >= 0.5, stringsAsFactors = FALSE)
+  })
+  out <- do.call(rbind, out)
+  if (is.null(out)) return(empty)
+  rownames(out) <- NULL
+  out
+}
+
+# Section 9, leaf points: spans of every plant in obs (bridged over all years), kept in
+# leaf-supported years, per species x year with at least 3 plants.
+oracle_trend_points_leaf <- function(spans, sup, taxa) {
+  empty <- data.frame(sp = character(), year = integer(), onset = numeric(),
+                      hollow = logical(), stringsAsFactors = FALSE)
+  ok <- sup$year[sup$leaf_reason == "supported"]
+  r <- spans[spans$year %in% ok, ]
+  r$sp <- unname(taxa[r$id])
+  r <- r[!is.na(r$sp) & nzchar(r$sp), ]
+  if (nrow(r) == 0) return(empty)
+  g <- split(seq_len(nrow(r)), paste(r$sp, r$year, sep = "\r"))
+  out <- lapply(g, function(i) {
+    if (length(unique(r$id[i])) < 3) return(NULL)
+    on <- round(stats::median(r$leaf_active[i]))
+    on_hi <- round(stats::median(r$leaf_active_hi[i]))
+    data.frame(sp = r$sp[i[1]], year = r$year[i[1]], onset = on,
+               hollow = on_hi - on >= 14, stringsAsFactors = FALSE)
+  })
+  out <- do.call(rbind, out)
+  if (is.null(out)) return(empty)
+  rownames(out) <- NULL
+  out
+}
+
+# Section 9, fit W on a table of points (sp, year, onset): species with 2 or more points,
+# the linked group of years with the most years (tie: the group holding the latest year),
+# then year effect + species effect by unweighted least squares and the slope of the year
+# effects with its interval.
+oracle_fit_w <- function(pts) {
+  out <- list(fitted = FALSE, slope = NA_real_, lo = NA_real_, hi = NA_real_, ny = 0L,
+              n_species = 0L, n_points = 0L, species_min = NA_integer_,
+              species_max = NA_integer_, years = integer())
+  if (nrow(pts) == 0) return(out)
+  np <- table(pts$sp)
+  keep <- names(np)[np >= 2]
+  p <- pts[pts$sp %in% keep, ]
+  if (nrow(p) == 0) return(out)
+  # Linked groups: merge the year sets of every kept species until nothing changes.
+  yrs <- sort(unique(p$year))
+  comp <- stats::setNames(seq_along(yrs), yrs)
+  repeat {
+    changed <- FALSE
+    for (s in keep) {
+      ys <- as.character(unique(p$year[p$sp == s]))
+      m <- min(comp[ys])
+      if (any(comp[ys] != m)) {
+        comp[comp %in% comp[ys]] <- m
+        changed <- TRUE
+      }
+    }
+    if (!changed) break
+  }
+  ids <- unique(comp)
+  size <- vapply(ids, function(cc) sum(comp == cc), 0L)
+  latest <- vapply(ids, function(cc) max(yrs[comp == cc]), 0)
+  best <- ids[order(-size, -latest)][1]
+  gy <- yrs[comp == best]
+  p <- p[p$year %in% gy, ]
+  Y <- length(gy)
+  spp <- sort(unique(p$sp), method = "radix")
+  S <- length(spp)
+  N <- nrow(p)
+  per_year <- tabulate(match(p$year, gy), Y)
+  out$ny <- as.integer(Y); out$n_species <- as.integer(S); out$n_points <- as.integer(N)
+  out$species_min <- as.integer(min(per_year)); out$species_max <- as.integer(max(per_year))
+  out$years <- gy
+  if (Y < 3) return(out)
+  X <- cbind(outer(p$year, gy, "==") * 1, outer(p$sp, spp[-1], "==") * 1)
+  XtXi <- solve(crossprod(X))
+  beta <- as.vector(XtXi %*% crossprod(X, p$onset))
+  rss <- sum((p$onset - as.vector(X %*% beta))^2)
+  df_r <- N - Y - S + 1
+  s2 <- if (df_r == 0) 0 else rss / df_r
+  g <- beta[seq_len(Y)]
+  V <- XtXi[seq_len(Y), seq_len(Y), drop = FALSE]
+  x <- gy - mean(gy)
+  Sxx <- sum(x^2)
+  slope <- sum(x * g) / Sxx
+  Q <- sum((g - mean(g) - slope * x)^2)
+  C <- diag(Y) - 1 / Y - outer(x, x) / Sxx
+  t2 <- max(0, (Q - s2 * sum(diag(C %*% V %*% C))) / (Y - 2))
+  se <- sqrt(s2 * sum(x * as.vector(V %*% x)) / Sxx^2 + t2 / Sxx)
+  df <- if (df_r == 0) Y - 2 else min(Y - 2, df_r)
+  half <- stats::qt(0.975, df) * se
+  out$fitted <- TRUE
+  out$slope <- slope; out$lo <- slope - half; out$hi <- slope + half
+  out
+}
+
+# Section 9: the side on which a fit excludes zero (1 up, -1 down, 0 neither or unfitted).
+oracle_fit_side <- function(f) {
+  if (!f$fitted) return(0)
+  if (f$lo > 0) 1 else if (f$hi < 0) -1 else 0
+}
+
+# Section 9 verdict for one site and metric from its points (sp, year, onset, hollow).
+oracle_trend_verdict <- function(pts) {
+  solid <- pts[!pts$hollow, ]
+  w <- oracle_fit_w(solid)
+  out <- data.frame(verdict = "too_short", reason = NA_character_, ny = w$ny,
+                    n_species = w$n_species, n_points = w$n_points,
+                    species_min = w$species_min, species_max = w$species_max,
+                    n_left_out = as.integer(sum(pts$hollow)), loyo_same = 0L, loyo_n = 0L,
+                    slope = NA_real_, lo = NA_real_, hi = NA_real_, slope_all = NA_real_,
+                    lo_all = NA_real_, hi_all = NA_real_, stringsAsFactors = FALSE)
+  if (!w$fitted || w$ny < 6) return(out)
+  a <- oracle_fit_w(pts)
+  side <- oracle_fit_side(w)
+  loyo <- vapply(w$years, function(y) oracle_fit_side(oracle_fit_w(solid[solid$year != y, ])), 0)
+  out$slope <- w$slope; out$lo <- w$lo; out$hi <- w$hi
+  out$slope_all <- a$slope; out$lo_all <- a$lo; out$hi_all <- a$hi
+  out$loyo_n <- as.integer(w$ny)
+  out$loyo_same <- if (side == 0) 0L else as.integer(sum(loyo == side))
+  if (side == 0) {
+    out$verdict <- "none"
+  } else if (oracle_fit_side(a) != side) {
+    out$verdict <- "depends"; out$reason <- "left_out"
+  } else if (any(loyo != side)) {
+    out$verdict <- "depends"; out$reason <- "one_year"
+  } else {
+    out$verdict <- if (side > 0) "up" else "down"
+  }
+  out
 }
 
 # Section 10. Species x growth form summary for one site, from the plants that `inds`
 # marks as species with a name. Green-up uses the section 6 core on the group's supported
-# plant-years; leaf takes each plant's unrounded median before the group median.
+# plant-years without a phase gap; leaf takes each plant's unrounded median before the
+# group median.
 oracle_species <- function(site, gu, spans, sup, inds) {
   empty <- data.frame(site = character(), scientificName = character(),
                       growthForm = character(), n_ind = integer(), greenup = numeric(),
                       greenup_lo = numeric(), greenup_hi = numeric(),
                       greenup_status = character(), lc_share = numeric(),
                       leaf_active = numeric(), leaf_active_hi = numeric(),
-                      leaf_active_lower_bound = logical(), leaf_edge_share = numeric(),
-                      n_years = integer(), leaf_n_years = integer(),
-                      stringsAsFactors = FALSE)
+                      leaf_active_min = numeric(), leaf_active_lower_bound = logical(),
+                      leaf_edge_share = numeric(), n_years = integer(),
+                      leaf_n_years = integer(), stringsAsFactors = FALSE)
   if (is.null(inds) || nrow(inds) == 0) return(empty)
   sp_name <- as.character(inds$scientificName)
   keep <- !is.na(inds$is_species) & inds$is_species & !is.na(sp_name) & nzchar(sp_name)
@@ -455,12 +734,15 @@ oracle_species <- function(site, gu, spans, sup, inds) {
   ind <- ind[!duplicated(ind$id), ]
   gu_years <- sup$year[sup$greenup_reason == "supported"]
   leaf_years <- sup$year[sup$leaf_reason == "supported"]
-  rows <- gu[gu$year %in% gu_years & gu$id %in% ind$id, ]
+  rows <- gu[gu$year %in% gu_years & !gu$phase_gap & gu$id %in% ind$id, ]
   if (nrow(rows) == 0) return(empty)
   m <- match(rows$id, ind$id)
   rows$sci <- ind$sci[m]; rows$gf <- ind$gf[m]
   lrows <- spans[spans$year %in% leaf_years, ]
   grp <- split(seq_len(nrow(rows)), paste(rows$sci, rows$gf, sep = "\r"))
+  group_median <- function(x) {
+    if (any(is.finite(x))) round(stats::median(x[is.finite(x)])) else NA_real_
+  }
   out <- lapply(grp, function(g) {
     r <- rows[g, ]
     plants <- unique(r$id)
@@ -468,19 +750,18 @@ oracle_species <- function(site, gu, spans, sup, inds) {
     b <- oracle_greenup_bounds(r)
     lr <- lrows[lrows$id %in% plants, ]
     if (nrow(lr) > 0) {
-      la <- tapply(lr$leaf_active, lr$id, stats::median)
-      la_hi <- tapply(lr$leaf_active_hi, lr$id, stats::median)
-      la_v <- if (any(is.finite(la))) round(stats::median(la[is.finite(la)])) else NA_real_
-      la_h <- if (any(is.finite(la_hi))) round(stats::median(la_hi[is.finite(la_hi)])) else NA_real_
+      la_v <- group_median(tapply(lr$leaf_active, lr$id, stats::median))
+      la_h <- group_median(tapply(lr$leaf_active_hi, lr$id, stats::median))
+      la_m <- group_median(tapply(lr$leaf_active_min, lr$id, stats::median))
       edge <- round(mean(lr$edge_start | lr$edge_end), 3)
     } else {
-      la_v <- la_h <- edge <- NA_real_
+      la_v <- la_h <- la_m <- edge <- NA_real_
     }
     data.frame(site = site, scientificName = r$sci[1], growthForm = r$gf[1],
                n_ind = length(plants), greenup = b$value, greenup_lo = b$lo,
                greenup_hi = b$hi, greenup_status = b$status,
                lc_share = round(mean(r$left_censored), 3), leaf_active = la_v,
-               leaf_active_hi = la_h,
+               leaf_active_hi = la_h, leaf_active_min = la_m,
                leaf_active_lower_bound = if (is.na(la_v)) NA else la_h - la_v >= 14,
                leaf_edge_share = edge, n_years = length(unique(r$year)),
                leaf_n_years = length(unique(lr$year)), stringsAsFactors = FALSE)
@@ -492,12 +773,15 @@ oracle_species <- function(site, gu, spans, sup, inds) {
   out
 }
 
-# Sections 0 to 8 and 10 for one site: every intermediate table the outputs need.
+# Sections 0 to 10 for one site: every intermediate table the outputs need.
 oracle_compute <- function(bundle) {
   o <- oracle_obs(bundle$obs)
   forms <- oracle_plant_forms(o)
+  taxa <- oracle_plant_taxa(o)
   ons <- oracle_all_onsets(o)
   g <- oracle_greenup(ons, forms)
+  # Section 3b on every section 3 green-up; sections 4 and 5 still use all of them.
+  g$greenup$phase_gap <- oracle_phase_gap(o, g$greenup)
   drop <- oracle_dropped_forms(g$greenup, g$scored)
   gu <- g$greenup[!(g$greenup$form %in% c(drop$autumn, drop$carry)), ]
   leaf <- oracle_leaf(o)
@@ -506,15 +790,27 @@ oracle_compute <- function(bundle) {
   # Section 6 uses every plant in obs; section 8 only the plants listed in inds, because
   # the published leaf value is built on the inds-based per-plant summary.
   inds_ids <- if (is.null(bundle$inds)) character() else as.character(bundle$inds$individualID)
+  rows6 <- gu[gu$year %in% sup$year[sup$greenup_reason == "supported"] & !gu$phase_gap, ]
   # Section 8b counts.
   counts <- data.frame(n_years_watched = nrow(sup),
                        n_supported_years = sum(sup$greenup_reason == "supported"),
                        n_leaf_supported_years = sum(sup$leaf_reason == "supported"))
-  row <- cbind(data.frame(site = site, stringsAsFactors = FALSE),
-               oracle_greenup_summary(gu, sup, oracle_plant_taxa(o)),
-               oracle_leaf_summary(leaf$spans[leaf$spans$id %in% inds_ids, ], sup), counts)
+  gs <- oracle_greenup_summary(rows6, sup, taxa)
+  ls <- oracle_leaf_summary(leaf$spans[leaf$spans$id %in% inds_ids, ], sup)
+  # Section 13 column order for the site table.
+  row <- cbind(data.frame(site = site, stringsAsFactors = FALSE), gs,
+               ls[, c("median_leaf_active", "leaf_active_hi", "leaf_active_min",
+                      "leaf_active_status", "leaf_edge_share", "leaf_n_plants",
+                      "leaf_loyo_lo", "leaf_loyo_hi")], counts)
+  # Section 9: both metrics, always two rows.
+  trend <- rbind(
+    cbind(data.frame(site = site, metric = "greenup", stringsAsFactors = FALSE),
+          oracle_trend_verdict(oracle_trend_points_greenup(gu, sup, taxa))),
+    cbind(data.frame(site = site, metric = "leaf_active", stringsAsFactors = FALSE),
+          oracle_trend_verdict(oracle_trend_points_leaf(leaf$spans, sup, taxa))))
+  rownames(trend) <- NULL
   list(site = site, row = row, onsets = ons, greenup = gu, dropped = drop, support = sup,
-       leaf = leaf$spans, inds = bundle$inds)
+       leaf = leaf$spans, inds = bundle$inds, trend = trend)
 }
 
 # One site row. `detail = TRUE` also returns the intermediate tables, for debugging a
@@ -523,7 +819,7 @@ headline_oracle_site <- function(bundle, detail = FALSE) {
   x <- oracle_compute(bundle)
   if (detail) {
     return(list(summary = x$row, onsets = x$onsets, greenup = x$greenup,
-                dropped = x$dropped, support = x$support, leaf = x$leaf))
+                dropped = x$dropped, support = x$support, leaf = x$leaf, trend = x$trend))
   }
   x$row
 }
@@ -536,8 +832,8 @@ headline_oracle <- function(paths) {
   out
 }
 
-# The four oracle tables for one site: site row, species x growth form rows, plant-years
-# (with a green-up or a leaf row) and per-year support.
+# The five oracle tables for one site (section 13): site row, species x growth form rows,
+# plant-years (with a green-up or a leaf row), per-year support and the two trend rows.
 headline_oracle_tables <- function(bundle) {
   x <- oracle_compute(bundle)
   sup <- x$support
@@ -554,8 +850,10 @@ headline_oracle_tables <- function(bundle) {
                    left_censored = x$greenup$left_censored[gi],
                    carryover = x$greenup$carryover[gi],
                    greenup_source = x$greenup$source[gi],
+                   greenup_phase_gap = x$greenup$phase_gap[gi],
                    leaf_active = x$leaf$leaf_active[li],
                    leaf_active_hi = x$leaf$leaf_active_hi[li],
+                   leaf_active_min = x$leaf$leaf_active_min[li],
                    leaf_edge_start = x$leaf$edge_start[li],
                    leaf_edge_end = x$leaf$edge_end[li],
                    greenup_supported = sup$greenup_reason[si] %in% "supported",
@@ -570,10 +868,10 @@ headline_oracle_tables <- function(bundle) {
                         stringsAsFactors = FALSE)
   list(site = x$row,
        species = oracle_species(x$site, x$greenup, x$leaf, sup, x$inds),
-       plant_years = py, support = support)
+       plant_years = py, support = support, trend = x$trend)
 }
 
-# The four tables bound over all bundles, sites in code order.
+# The five tables bound over all bundles, sites in code order.
 headline_oracle_all <- function(paths) {
   parts <- lapply(paths, function(p) headline_oracle_tables(readRDS(p)))
   ord <- order(vapply(parts, function(x) x$site$site, ""), method = "radix")
@@ -584,5 +882,5 @@ headline_oracle_all <- function(paths) {
     out
   }
   list(site = bind("site"), species = bind("species"), plant_years = bind("plant_years"),
-       support = bind("support"))
+       support = bind("support"), trend = bind("trend"))
 }

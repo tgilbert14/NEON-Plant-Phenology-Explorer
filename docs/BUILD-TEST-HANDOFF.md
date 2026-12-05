@@ -4,6 +4,202 @@ This is the durable cross-session record for the application, its scientific
 contract, generated data, release state, and publication evidence. Read it before
 work and re-read the latest entry immediately before appending or revising it.
 
+## 2026-12-05 12:10 MST (2026-12-05 19:10 UTC) - [Claude] December review items built on `method/2026-12-review-items`; draft pull request, not merged
+
+- Scope: branch `method/2026-12-review-items`, cut from `master` `5932262` and
+  merged up to `4b1e282`. Rule sheet, oracle, helpers, server, PDF report,
+  codebook, tests, the gate, all 46 site bundles, the demo bundle and the four
+  indexes (rebuilt from the observations already in the committed bundles; no
+  NEON or Daymet download), `manifest.json`, README, six of the eleven
+  screenshots and three docs. Pushed as a draft pull request, "Green-up method:
+  December review items". Nothing is merged and nothing is live.
+- Order of work. `scripts/headline_rules.md` was amended first (sections 3b, 6,
+  7, 8, 8c, 9, 10, 11, 12, 13). `scripts/headline_oracle.R` was rewritten from
+  the sheet alone, without reading `R/`. The helpers followed. The first run
+  with both gave 0 mismatches at all five levels, and five readings both sides
+  already shared were then written into the sheet as plain statements (day
+  numbers in 3b come from each row's own dayOfYear; phase-gap rows are in
+  neither site share; `greenup_n_species_short` uses the three-season floor; the
+  roster labels use the new vote; a plant with no scientificName makes no leaf
+  trend point).
+- What the rule changes, in the sheet's words:
+  - 3b: a plant-year whose green-up phase went unrecorded for more than 31 days
+    before its first 'yes' keeps its values (`greenup_phase_gap` in the export)
+    and is left out of every summary. 127 plant-years, 110 of them in supported
+    years (JORN 2021 24 of 24, ONAQ 2021 32 of 35, YELL 2021 30 of 67, GUAN 2021
+    17 of 41).
+  - 6: a species votes with 3 or more plants over 2 or more calendar years.
+    Where fewer than half the voting species start within 30 days of the site
+    median the status is `species_spread` and no single day is published.
+  - 7 and 8: `leaf_active_min`, the span the visits prove, goes through the same
+    medians as the midpoint value; every "at least" label prints it.
+  - 8c: leave-one-out columns for green-up (by year and by species) and for
+    leaf-active (by year).
+  - 9: fit W (a year effect and a species effect on every point) replaces fits
+    A, B and C, with a one-year-out check before a direction is stated.
+  - 11: a range site keeps a filled marker with a bar and stays in the latitude
+    fit. 12: export flags.
+- Measured against `master` (`4b1e282` carries the same `data/site_index.rds` as
+  `5932262`), from the two committed index files:
+  - green-up headline: 11 of 46 sites change. CLBJ 60 to 59, GUAN 44 to 42, JERC
+    69 to 72, MOAB 80 to 78, OSBS 70 to 67, SCBI 83 to 80, SOAP "74 to 106" to
+    "62 to 108", YELL "132 or earlier" to "131 or earlier"; SRER "50 to 72",
+    JORN 92 and LAJA 157 to no single day (half the species between day 22 and
+    90, 61 and 122, 149 and 196). Statuses now: 31 point, 4 range (BLAN, LENO,
+    OAES, SOAP), 4 upper bound (BARR, NIWO, ONAQ, YELL), 3 no single day, 4
+    short record (DCFS, KONA, STEI, STER);
+  - days carrying leaves: the value is unchanged at every site; the "at least"
+    label drops at all 27 lower-bound sites, by 2 to 19 days (ONAQ 100 to 81,
+    LAJA 336 to 322, CLBJ 257 to 245, TOOL 92 to 90);
+  - trend verdicts (computed when the app runs): green-up at ABBY, BLAN, JERC
+    and SCBI goes from "direction not claimed" to "no detectable shift", ORNL
+    the other way; leaf-active at CPER and OAES goes to "no detectable shift".
+    After: green-up 28 no shift, 1 not claimed, 17 too few years; leaf-active
+    22 no shift, 24 too few years. No site states a direction;
+  - leaving one out: green-up moves 7 days or more at 16 of the 39 sites with a
+    day or a bound (YELL 25, SOAP 21, ONAQ 20, WOOD 17); leaf-active at 19 of 42
+    (SRER 52, SOAP 51, WREF 39). SRER's 358 days carrying leaves reads 306
+    without one of its six years.
+- The Atlas feed and the driver card. `data/annual_signals.rds` keeps its 369
+  rows, its 100 missing values and its 126 thin flags. 48 values change, at 8
+  sites, by one constant per site: CLBJ -1, GUAN -2, JERC +3, JORN -8, MOAB -2,
+  OSBS -3, SCBI -3, SOAP +5 days. That is the site's species median moving; no
+  year-to-year difference changed. YELL's median also moved (132 to 131) but it
+  has no valued year. The driver card was measured at all 46 sites with
+  `master`'s feed and with this branch's: tier, stated driver, years tested, r,
+  p, adjusted p and the card's text are identical at every site (25 no clear
+  link, 4 suggestive, 13 too few years, 4 with no stated driver). The four
+  suite climate files (`R/climate.R`, `data/climate.rds`,
+  `data/driver_priors.csv`, `scripts/test_climate.R`) are byte-identical to the
+  suite package.
+- Not changed, and left for the Atlas side to judge:
+  - the feed still anchors SRER, JORN and LAJA at the species median (68, 84,
+    157), which the app no longer shows as a day there. The year-to-year
+    differences are unaffected;
+  - `annual_greenup_index()` does not leave out `greenup_phase_gap`
+    plant-years, and the feed's rule is not in the rule sheet. Two such
+    plant-years sit inside its rows (CPER 2020, OSBS 2020); leaving them out
+    changes no value, thin flag or note (measured by building the feed both
+    ways in memory). The change would be `& !gap_flag(g)` on the line that
+    picks the feed's rows.
+- Stored data: `obs` and `inds` are identical to `master`'s in all 46 bundles;
+  `ind_summary` gains `leaf_active_min`, `greenup_upper_bound`,
+  `flower_lc_years` and `flower_upper_bound`.
+- On screen (the display pass):
+  - no single day: the tile reads "Day 22 to 90" labelled "half the species",
+    and the line under it "No single green-up day: the 12 species start from
+    day 6 to day 216. 1 of them has only two seasons." The same wording is in
+    the picker popup, the site card, the sampling view, the PDF and the site
+    summary CSV; the national map draws these sites grey with a "no single day"
+    key; the latitude view counts them in its note and does not plot them. With
+    fewer than 8 voting species the tile would read "Day {min} to {max}"
+    labelled "the {n} species" (no site is in that case on RELEASE-2026);
+  - a point: "Median over 19 species (199 plants). Half the species: day 106 to
+    120." A range: "It lies between day 66 and day 86." Votes on two seasons are
+    counted ("19 species, 16 of them with only two seasons (178 plants)" at
+    TREE);
+  - leaving one out, in the sampling view, the PDF and the site summary CSV:
+    "Leaving out any one year or any one species moves this day by up to 2
+    days." It says "the median" beside a range and "this bound" beside an upper
+    bound, and is absent where no day is shown. The leaf-active line reads
+    "Leaving out any one year moves the leaf-active median by up to 4 days.";
+  - every "at least N days" prints `leaf_active_min` (site card, the Overview
+    line, plant card and profile, plot map popup, Search, the leaf-active
+    latitude hover and banner, the species plot, the trend plot hover, PDF,
+    site summary CSV);
+  - the latitude view draws a bar from the lower to the upper day on BLAN,
+    LENO, OAES and SOAP and notes "bar: the days the median lies between (4
+    sites, kept in the fit)". 35 sites are drawn, 1 grey (SJER), 11 not plotted
+    (3 with no shared season, 4 upper bounds, 4 short records);
+  - exports: `greenup_phase_gap`, `flower_left_censored` and `leaf_active_min`
+    are in the per-year list, the backfill list and the zip README; three
+    columns PR #20 exported without a codebook row now have one (`roster`,
+    `greenup_last_no_date`, `greenup_interval_days`);
+  - the Onset Lab's driver card already says SRER and JORN have two green-ups a
+    year and states no driver there. The new tile says the same thing from the
+    species' days; neither text repeats the other.
+- Wording implemented and waiting for the lead's yes:
+  - "leaf-active days showed no detectable shift" (past tense for both metrics);
+  - ORNL green-up: "changed -1.4 days/yr (95% interval -2.8 to just below 0),
+    but the interval reaches zero when a single year is left out (0 of 8 hold),
+    so no direction is claimed." A bound that rounds to 0.0 without being zero
+    prints "just below 0" or "just above 0";
+  - too few years: "Only 1 year here can be compared within species; about 6
+    are needed." and "No year here can be compared within species; about 6 are
+    needed."
+- Fixed on the way, both on the latitude screen: the leaf-active caption above
+  the plot now wraps to the card (it ran off the right edge at 390 px), and the
+  visit-interval note is one sentence (on a phone it broke into three narrow
+  columns).
+- Seen on screen and not fixed here (older than this branch, or a decision):
+  - picker map at 390 px: the zoom control covers the top-left of the SRER
+    popup, so the site name starts "Rita"; both buttons are clear. Fix:
+    `autoPanPaddingTopLeft = c(5, 95)` in the picker's `popupOptions()`. Left
+    alone because it changes the suite picker contract;
+  - Across sites, leaf-active banner: "They are driven by temperature and
+    water". Suggested: "They follow temperature and water and sort by biome";
+  - upper-bound insight line: "greens up by Mar 15 or earlier (day 74 or
+    earlier)" says "by" and "or earlier" together;
+  - Search and the species plot give one species two "at least" values at one
+    site (*Bromus tectorum* at ONAQ: 73 days over 35 plants from
+    `data/search_index.rds`, 76 over 33 from `data/national_onsets.rds`). Each
+    follows its own documented rule;
+  - where leaf-active is a lower bound the marker still sits at the midpoint
+    value: the plot map key at ONAQ runs 99 to 106 while its popups say "at
+    least 81 d/yr", and the latitude view draws ONAQ at 100;
+  - on a phone the trend panel's notes sit over the rotated 2020 label, the
+    year ticks touch the first legend entry, and a long "nothing to plot" note
+    is clipped; at ONAQ, JORN and LAJA on a desktop six or seven note lines
+    squeeze the trend plot and the 2020 label runs over the last of them. The
+    note, legend and margin code in `output$trendPlot` is `master`'s;
+  - Onset Lab: a quadrant label sits under dots at ONAQ and KONZ; ONAQ's driver
+    card reads "0 usable years so far" (suite climate text);
+  - JORN's tile wraps to two lines at 390 px ("Day 61 to" over "122").
+- README: "How the numbers work" and step 2 describe the no single day case,
+  the two-year vote, the leave-one-out line and fit W. Six screenshots were
+  retaken from this build and differ from `master`'s (the picker popup, the
+  SRER overview, the trend panel, the Onset Lab caption, Across sites, and one
+  Search cell: SCBI red maple "at least 32 days" to "at least 28 days"). Five
+  came out byte for byte the same.
+- Commands and results (macOS, R 4.5.2, Node 24, Playwright with Chromium):
+  - `BOOT_PORT=7496 bash ci/local.sh` passed on the final tree: 82 helper
+    tests; `data/` and `data-sample/` equal a rebuild of the committed bundles;
+    `verify_bundle.R` with 0 oracle mismatches over 46 sites, 369 site-years,
+    34,474 plant-years, 710 species rows and 92 trend rows; boot; 67 manifest
+    files;
+  - the app on a local port, headless Chromium at 1440 and 390 px: first
+    screen, Onset Lab, sampling view, latitude view and trend panel at SRER,
+    JORN, LAJA, HARV, ONAQ and KONZ, each image looked at, and the text of the
+    tiles, the driver card, the banners and the sampling view read by the
+    script: no sideways scroll, no console error, no "n/a" or "NA" where a
+    number belongs, nothing clipped after the two fixes above. A second pass
+    covered all 46 picker popups, eight site cards, a plant profile, the plot
+    map, both latitude hovers, Search, About, and the first screen at STER,
+    BLAN, SOAP, TREE and ORNL. "n/a" remains in four deliberate places, each
+    with its reason beside it: the tile and the site card of a short-record
+    site, the PDF's green-up coverage tile at the same four sites ("undefined
+    without a supported season"), and a Search green-up cell for a species with
+    no green-up there;
+  - the PDF report, the site summary CSV and the zip were downloaded from the
+    running app at the six sites. The CSVs were read whole and the PDFs as
+    text; page one of the SRER, LAJA, ONAQ and BLAN reports was looked at as an
+    image. The PDF was also rendered for all 46 sites straight from the report
+    function and read as text: no "NA", "NaN" or "Inf";
+  - `node scripts/readme_shots.mjs` wrote the eleven README images. A second
+    session on the same tree (no code changed between the runs) ran the gate,
+    the screen pass, the downloads and the PDFs again, looked at every image,
+    and retook the six changed README images: byte for byte the same.
+- Not verified: Safari, Edge, a real phone. The deployed app (nothing is
+  merged). `check` on the pull request. Pages two to four of the PDF were read
+  as text only. The rule changes came from the iris and hk reviews, and the
+  oracle reproduced the values they reported; the second review, of the built
+  tree with its screens and final copy, has not been done.
+- Next action: the second review (iris for phenology, hk for statistics) on the
+  built tree and its copy. Then the owner reads the before and after table in
+  the pull request and decides the SRER point (keep the no single day rule, or
+  go back to a range there). After a merge, `check` and `live` on the merge
+  commit; then a refresh dispatch only once `master` is quiet.
+
 ## 2026-12-05 08:30 MST (2026-12-05 15:30 UTC) - [Claude] PR #14 and PR #20 are live; README retaken; December refresh reproduces the bundles
 
 - Scope: branch `docs/post-merge-2026-12`, cut from `master` `5932262`. README,
