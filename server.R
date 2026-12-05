@@ -585,9 +585,14 @@ server <- function(input, output, session) {
           div(class="qcf-detail", HTML(f$text))),
         if (clickable) tags$span(class="qcf-go", bs_icon("chevron-right")))
     })
+    # the all-clear must not contradict an info note shown under it (e.g. a
+    # left-censored leaf-out), so it only claims "nothing to verify" when no note follows
+    ok_detail <- if (!length(flag_items)) "Leaf-stage order, green-up consistency, and censoring all look fine, nothing to verify." else
+      sprintf("Leaf-stage order and green-up consistency look fine. %s", if (length(flag_items) == 1)
+        "The note below is context, not an error." else "The notes below are context, not errors.")
     flag_ui <- if (!has_problem) c(list(div(class="qc-flag qc-flag-ok", bs_icon("check-circle-fill"),
       div(class="qcf-body", div(class="qcf-title","No phenophase-ordering issues detected for this plant"),
-        div(class="qcf-detail","Leaf-stage order, green-up consistency, and censoring all look fine, nothing to verify.")))), flag_items) else flag_items
+        div(class="qcf-detail", ok_detail)))), flag_items) else flag_items
     body <- div(id="qcCardNode", class="qc-card", `data-short`=gsub("[^A-Za-z]","",substr(r$scientificName,1,20)),
       div(class="qc-head", span(class="qc-emoji","\U0001F33F"),
         div(div(class="qc-id", r$scientificName), div(class="qc-sci", em(sprintf("%s · %s · plot %s",
@@ -1047,8 +1052,10 @@ server <- function(input, output, session) {
     ng <- sum(is.finite(d$greenup))
     div(class = "search-cap",
       glow_badge(sprintf("%d %s", n, if (n == 1) "site" else "sites"), DDL$primary),
-      tags$em(sprintf(" monitor %s. ", sp)),
-      tags$span(class = "muted", sprintf("Green-up day shown for %d; the rest are scored straight into leaves.", ng)))
+      # no doubled full stop after an authority ending in "L.", and the "rest" clause
+      # only when some listed site really lacks a green-up day
+      tags$em(sprintf(" monitor%s %s%s ", if (n == 1) "s" else "", sp, if (endsWith(sp, ".")) "" else ".")),
+      if (ng < n) tags$span(class = "muted", sprintf("Green-up day shown for %d; the rest are scored straight into leaves.", ng)))
   })
   output$searchTaxonTbl <- DT::renderDT({
     d <- taxon_rows(); if (!nrow(d)) return(NULL)
