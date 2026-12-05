@@ -187,6 +187,22 @@ every plant in obs (listed in inds or not).
   earlier"; species_spread "no single day; half the species between day {q1} and day
   {q3}", or with fewer than 8 voting species "no single day; the {n} species between day
   {sp_min} and day {sp_max}".
+- On screen (the helpers' greenup_tile and greenup_note; not part of the oracle). The tile
+  reads the day (point), "{lo} to {hi}" (range), "{hi} or earlier" (upper_bound), or for
+  species_spread "Day {q1} to {q3}" labelled "half the species" (with fewer than 8 voting
+  species "Day {sp_min} to {sp_max}" labelled "the {n} species"). The line under it gives
+  the votes, "Median over {n} species ({plants} plants)", with "{k} of them with only two
+  seasons" after the species when greenup_n_species_short is above 0. Beside a point it
+  then reads "Half the species: day {q1} to {q3}." (fewer than 8: "The {n} species: day
+  {sp_min} to {sp_max}."); beside a range it reads "It lies between day {lo} and day
+  {hi}." A species_spread line reads "No single green-up day: the {n} species start from
+  day {sp_min} to day {sp_max}." (with fewer than 8 voting species the tile already gives
+  that span, so the line reads "No single green-up day for the {n} species."), followed
+  by "{k} of them have only two seasons." when greenup_n_species_short is above 0. The
+  species' days are printed beside a point only:
+  beside a range or an upper bound they are censored the same way the headline is (SOAP's
+  median lies between day 62 and day 108 while its five species' midpoint days run from
+  86 to 155).
 - Roster labels (site_index greenup_first_roster and greenup_later_roster, with
   greenup_first_n_species and greenup_later_n_species; not part of the oracle): this
   whole section applied to the rows of one roster's plants. The roster change is the first
@@ -305,7 +321,12 @@ species is taken away. They gate nothing.
 - All are computed whenever a species votes (species_spread included) or, for the leaf
   columns, whenever section 8 has rows; NA for none and short_record.
 - Shown beside a headline as one number, N = the largest distance from the anchor (or the
-  section 8 value) to those bounds.
+  section 8 value) to those bounds. Green-up: "Leaving out any one year or any one species
+  moves this day by up to N days." (for a range, "the median"; for an upper bound, "this
+  bound", since the anchor is hi and the screen shows "day N or earlier"), naming only the
+  refits that exist; a site with no day shown (species_spread, none, short_record) has no
+  sentence. Leaf-active: "Leaving out any one year moves the leaf-active median by up to N
+  days." They appear in the sampling view, the PDF report and the site summary CSV.
 
 Added 2026-12-05 (hk). With one year left out the green-up headline moved 7 days or more
 at 16 of 42 sites, with one species left out at 5, and leaf-active at 19 of 42 (measured
@@ -385,6 +406,9 @@ species. Points use every plant in obs.
   nothing is stored. The oracle builds its own points and recomputes the verdict for
   every site and both metrics: verdict, reason and counts equal; slope, lo and hi within
   1e-6. Printed to 0.1 day/yr. W's slope and interval are printed in every fitted banner.
+  An interval bound that rounds to 0.0 without being zero is printed "just below 0" or
+  "just above 0", so the print cannot contradict the verdict (ORNL green-up: -2.79 to
+  -0.04 reads "-2.8 to just below 0").
 
 Amended 2026-12-04 (fit C; hk's review of pull request 14, wording signed by iris), and
 replaced 2026-12-05 (fit W; hk). The species behind a year median change from year to
@@ -407,10 +431,17 @@ Plotted: sites with a median_greenup (point and range) that NEON did not stop mo
 after 2017. Fit: lm(median_greenup ~ lat) over the plotted sites with gu_share >= 0.5 and
 median_visit_interval <= 10. A range site keeps its filled marker at median_greenup,
 carries a vertical bar from greenup_lo to greenup_hi, and stays in the fit. Open markers
-stay reserved for values left out of a line.
+stay reserved for values left out of a line. Its hover reads "green-up day {lo} to {hi},
+median day {median} ({n} species)". Sites with no single day (species_spread,
+upper_bound, short_record) are not plotted; the note above the plot counts them by
+reason. The helpers' latitude_greenup_view builds all of this from the site index (not
+part of the oracle).
 
 Added 2026-12-05 (hk). Leaving the five range sites out moves the slope from 2.33 to 2.25
-days per degree north; an interval-censored fit gives 2.36.
+days per degree north; an interval-censored fit gives 2.36. (Measured before the
+2026-12-05 amendments to sections 3b and 6. After them SRER is species_spread and four
+range sites remain, BLAN, LENO, OAES and SOAP: 2.35 with them, 2.29 without, on the
+committed site index.)
 
 ## 12. Export flags (not part of the oracle)
 
