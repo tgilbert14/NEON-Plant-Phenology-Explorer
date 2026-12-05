@@ -29,9 +29,12 @@ It now contains `master` as of 2026-12-04 (the suite `check` and `live` workflow
   year-boundary bridge; "at least N days" where unbridged edges could add 14 days or
   more; weeks x 7 kept as the `leaf_weeks` QC column.
 - **Trends and gradient:** censoring-heavy points drawn open and left out of the fit;
-  a direction needs 6 years and must agree with and without them ("depends"
-  otherwise); the within-species gradient carries Spearman rho with an interval and
-  needs 6 sites.
+  a direction needs 6 years, must agree with and without them, and must hold with
+  each species compared only with its own other years (fit C, added 2026-12-04
+  after hk's review; no direction is claimed otherwise, and on RELEASE-2026 no
+  site states one); the within-species gradient carries Spearman rho with an
+  interval, needs 6 sites, and leaves out sites whose leaf-active value is only a
+  low estimate.
 - **Support:** separate green-up and leaf support flags (visit effort, late start
   judged per metric, at least 3 seasons).
 - **Counts and dates:** n_years counted correctly; dayOfYear coalesced from date;
@@ -93,6 +96,19 @@ It now contains `master` as of 2026-12-04 (the suite `check` and `live` workflow
   exclusions stand in for it.
 - **A domain-borrowed visit-schedule reference** for short-record sites (would
   recover STEI 2017). Held by iris.
+- **From the 2026-12-04 iris and hk reviews.** Each needs a rule-sheet change and a
+  rebuild, so each waits for the owner:
+  - drop a growth form with fewer than 3 supported green-up years (one 2017 season
+    of *Ephedra viridis* sets MOAB's day 62);
+  - no single value where per-plant medians are spread 90 days or more (LAJA
+    "144 to 160");
+  - a support rule for the 2020 to 2021 Young leaves record gap (JORN, GUAN, ONAQ,
+    SRER);
+  - export flags `greenup_upper_bound` and a flowering censoring flag;
+  - the number of plants and the spread beside each headline;
+  - a strict minimum for leaf-active beside the midpoint value, and a
+    threshold-sensitivity table in `verify_bundle.R`;
+  - range sites drawn open on the latitude plot.
 - **Infraspecific keying of the within-species gradient.** Only nominate varieties
   (the epithet repeats the species, as in "Acer rubrum L. var. rubrum") should merge
   into their species, at the plant level; every other variety stays separate (iris).
@@ -117,5 +133,7 @@ It now contains `master` as of 2026-12-04 (the suite `check` and `live` workflow
 - Whether `refresh-data.yml` should open a refresh-ready issue and pin
   neonUtilities, as the October branch did (above).
 - `CARTO_BASEMAP_KEY` on the Connect content.
+- Which of the 2026-12-04 review items above to adopt (MOAB and LAJA first: they
+  change a headline).
 - Deleting merged branches (`delete_branch_on_merge` is off; 6 of 7 non-default
   branches were merged at the audit).

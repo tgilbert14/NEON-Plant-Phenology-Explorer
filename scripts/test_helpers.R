@@ -399,6 +399,21 @@ check(v_low$verdict == "depends" && r2(v_low$slope) == 1.03 && r2(v_low$lo) == 0
         all(is.na(unlist(v_short[c("slope", "lo", "hi", "slope_all", "lo_all", "hi_all")]))) &&
         trend_verdict(NULL)$verdict == "too_short" && trend_verdict(NULL)$n_points == 0L,
       "trend verdict separates a robust direction from one that depends on left-out points")
+# A direction made only by a changing species list. Species late is flat at day 150 and
+# watched 2017-2019; species early is flat at day 100 and watched 2019-2022. The year
+# medians fall (fit A excludes zero) while no species moved (fit C is flat).
+tv_mix <- bind_rows(tibble(scientificName = "Species late", year = 2017:2019, onset = c(150, 151, 150), n = 3L, lc_share = 0),
+                    tibble(scientificName = "Species early", year = 2019:2022, onset = c(100, 101, 100, 101), n = 3L, lc_share = 0))
+v_mix <- trend_verdict(tv_mix)
+# the same two species moving together keep their direction
+tv_both <- bind_rows(tibble(scientificName = "Species late", year = 2017:2022, onset = 150 + c(0, 2, 1, 4, 3, 6), n = 3L, lc_share = 0),
+                     tibble(scientificName = "Species early", year = 2017:2022, onset = 100 + c(0, 2, 1, 4, 3, 6), n = 3L, lc_share = 0))
+v_both <- trend_verdict(tv_both)
+check(v_mix$verdict == "depends" && identical(v_mix$reason, "species") && v_mix$ny == 6L && v_mix$hi < 0 &&
+        v_mix$lo_within < 0 && v_mix$hi_within > 0 &&
+        v_both$verdict == "up" && is.na(v_both$reason) && r2(v_both$slope) == 1.03 && r2(v_both$slope_within) == 1.03 &&
+        identical(v_low$reason, "left_out") && is.na(v_high$reason) && r2(v_high$slope_within) == 1.03,
+      "trend verdict claims no direction when only the species list changed")
 
 # 5. Leaf spans with the year-boundary bridge.
 lf_full <- bind_rows(lapply(2019:2021, function(y) obs_row("F1", y, seq(5, 362, 14), "yes", "Leaves")))
@@ -507,6 +522,16 @@ check(!is.null(g_tie) && g_tie$species == "Species a" &&
         is.null(within_species_gradient(gl, value = "leaf_active", years = "leaf_n_years")) &&
         is.null(within_species_gradient(gdup)),
       "gradient ties go to radix order, years are per metric, and a duplicated site gives NULL")
+# A lower-bound value cannot anchor a slope: flagged rows are dropped before the species is chosen.
+gb <- gr_rows("Species A", sprintf("S%02d", 1:8), 30:37, c(250, 240, 236, 225, 221, 210, 150, 140), 5L)
+gb$leaf_active_lower_bound <- gb$site %in% c("S07", "S08")
+g_b0 <- within_species_gradient(gb, value = "leaf_active", years = "leaf_n_years")
+g_b1 <- within_species_gradient(gb, value = "leaf_active", years = "leaf_n_years", bound = "leaf_active_lower_bound")
+check(g_b0$n_sites == 8L && g_b0$n_excluded_bound == 0L &&
+        g_b1$n_sites == 6L && g_b1$n_excluded_bound == 2L && identical(g_b1$excluded_bound_sites, c("S07", "S08")) &&
+        identical(g_b1$excluded_sites, character(0)) && g_b1$slope > g_b0$slope &&
+        is.null(within_species_gradient(gb, value = "leaf_active", years = "leaf_n_years", bound = "leaf_active_lower_bound", min_sites = 7)),
+      "gradient leaves lower-bound sites out of the leaf-active fit and names them")
 # national_onsets rows carry the years behind each value: 2019 is fully visited
 # but has no leaf row (Leaves scored 'no'), so leaf_n_years is 2 of 3.
 yo <- bind_rows(lapply(2019:2021, function(y) bind_rows(lapply(c("W1", "W2", "W3"), function(id) bind_rows(

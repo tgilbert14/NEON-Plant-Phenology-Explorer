@@ -487,7 +487,7 @@ server <- function(input, output, session) {
       if (is.finite(gu)) sprintf("around <b>%s</b> (day %d)", doy_to_month(gu), round(gu))
     } else switch(g$status,
       point = if (is.finite(g$med)) sprintf("around <b>%s</b> (day %d)", doy_to_month(g$med), round(g$med)),
-      range = if (is.finite(g$lo) && is.finite(g$hi)) sprintf("between <b>%s</b> and <b>%s</b> (day %d to %d)",
+      range = if (is.finite(g$lo) && is.finite(g$hi)) sprintf("lies between <b>%s</b> and <b>%s</b> (day %d to %d)",
         doy_to_month(g$lo), doy_to_month(g$hi), round(g$lo), round(g$hi)),
       upper_bound = if (is.finite(g$hi)) sprintf("by <b>%s</b> or earlier (day %d or earlier)", doy_to_month(g$hi), round(g$hi)),
       NULL)
@@ -495,16 +495,21 @@ server <- function(input, output, session) {
     # coverage clause (same gate as the hero tile and the metric defaults)
     gu_share <- greenup_coverage(rv$ind_summary)
     thin_gu <- is.finite(gu_share) && gu_share < GU_COVERAGE_FLOOR
+    # a range is where the median lies, not a span of days the plants green up over
+    gu_range <- g$found && identical(g$status, "range")
+    gu_subj <- if (gu_range) "the median green-up day" else "the typical plant greens up"
     gu_txt <- if (g$found && identical(g$status, "short_record")) short_record_txt(g$n_seasons)
       else if (thin_gu && is.finite(la)) {
         paste0(sprintf("The typical plant carries leaves %s a year.", la_words),
-          if (!is.null(gu_phrase)) sprintf(" Green-up is scored for only <b>%d%%</b> of plants here; among those, the typical plant greens up %s.", round(gu_share * 100), gu_phrase)
+          if (!is.null(gu_phrase)) sprintf(" Green-up is scored for only <b>%d%%</b> of plants here; among those, %s %s.", round(gu_share * 100), gu_subj, gu_phrase)
           else sprintf(" Green-up is scored for only <b>%d%%</b> of plants here.", round(gu_share * 100)))
-      } else if (!is.null(gu_phrase)) sprintf("The typical plant greens up %s%s.", gu_phrase, la_txt)
+      } else if (!is.null(gu_phrase) && gu_range)
+        sprintf("The median green-up day %s%s.", gu_phrase, if (!is.null(la_words)) sprintf(", and the typical plant carries leaves %s a year", la_words) else "")
+      else if (!is.null(gu_phrase)) sprintf("The typical plant greens up %s%s.", gu_phrase, la_txt)
       else NULL
     if (!is.null(gu_txt)) pts <- c(pts, gu_txt)
     if (!is.null(gu_txt) && is.finite(la) && la_lb)
-      pts <- c(pts, sprintf("Leaf-active days here are a lower bound: %s of leaf plant-years run into the year's first or last visit, and the visits allow up to %s days. Read %s as the shortest the leaf period could be, not its full length.",
+      pts <- c(pts, sprintf("Leaf-active days here are a lower bound: %s of leaf plant-years run into the year's first or last visit, and the visits allow up to %s days. Read %s as a low estimate of the leaf period, not its full length.",
         if (is.finite(g$la_edge)) sprintf("%d%%", round(g$la_edge * 100)) else "many",
         if (is.finite(g$la_hi)) round(g$la_hi) else "more", site_la_lab(g)))
     { ut <- uncertain_txt(g); if (!is.null(ut)) pts <- c(pts, ut) }
@@ -666,7 +671,8 @@ server <- function(input, output, session) {
     }
     req(!is.null(tr) && nrow(tr) >= 3)
     # trend_verdict(): fit A over the solid points only (hollow points are bounds,
-    # not values), checked against fit B over every point. Report days/YEAR with
+    # not values), checked against fit B over every point and fit C with each
+    # species centred on its own mean (the species list changes between years). Report days/YEAR with
     # fit A's 95% interval; never extrapolate to "per decade".
     v <- trend_verdict(tr)
     left_txt <- function(n) if (n > 0) sprintf(" %d species-year point%s %s left out as %s.", n, if (n == 1) "" else "s", if (n == 1) "is" else "are",
@@ -679,6 +685,12 @@ server <- function(input, output, session) {
     if (identical(v$verdict, "none")) return(insight_banner("dash-circle", tone = "navy",
       HTML(sprintf("Across <b>%d</b> annual medians, the monitored-species %s summary shows <b>no detectable linear shift</b> (%.1f days/yr, 95%% interval %.1f to %.1f, spans zero).%s The roster and species mix can change among years.",
         v$ny, noun, v$slope, v$lo, v$hi, left_txt(v$n_left_out)))))
+    if (identical(v$verdict, "depends") && identical(v$reason, "species")) return(insight_banner("question-circle", tone = "navy",
+      HTML(sprintf("The direction here is not confirmed within species. The monitored-species %s summary changes %.1f days/yr (95%% interval %.1f to %.1f across <b>%d</b> annual medians), but the species watched changed from year to year. %s, so no direction is claimed.%s",
+        noun, v$slope, v$lo, v$hi, v$ny,
+        if (is.finite(v$slope_within)) sprintf("With each species compared only with its own other years, the change is %.1f days/yr (95%% interval %.1f to %.1f)", v$slope_within, v$lo_within, v$hi_within)
+        else "Too few species have two solid years to compare each with its own other years",
+        left_txt(v$n_left_out)))))
     if (identical(v$verdict, "depends")) return(insight_banner("question-circle", tone = "navy",
       HTML(sprintf("The direction here depends on how the left-out points are treated. Without them the monitored-species %s summary changes %.1f days/yr (95%% interval %.1f to %.1f across <b>%d</b> annual medians); with every point as recorded the fit does not agree, so no direction is claimed.%s",
         noun, v$slope, v$lo, v$hi, v$ny, left_txt(v$n_left_out)))))
@@ -1253,8 +1265,10 @@ server <- function(input, output, session) {
   }
   excl_txt <- function(ws) {
     ex <- ws$excluded_sites %||% character(0)
-    if (!length(ex)) return("")
-    sprintf("; %s left out, fewer than three seasons behind %s value", paste(ex, collapse = ", "), if (length(ex) == 1) "its" else "their")
+    lb <- ws$excluded_bound_sites %||% character(0)
+    paste0(
+      if (length(ex)) sprintf("; %s left out, fewer than three seasons behind %s value", paste(ex, collapse = ", "), if (length(ex) == 1) "its" else "their") else "",
+      if (length(lb)) sprintf("; %s left out, %s only a lower bound", paste(lb, collapse = " and "), if (length(lb) == 1) "its value is" else "their values are") else "")
   }
   ws_sentence <- function(ws, slope_fmt) {
     if (is.null(ws)) return("")
@@ -1346,13 +1360,16 @@ server <- function(input, output, session) {
       d$short <- if ("leaf_n_years" %in% names(d)) { ny <- suppressWarnings(as.numeric(d$leaf_n_years)); is.finite(ny) & ny < SUPPORT_MIN_YEARS } else rep(FALSE, nrow(d))
       if (!is.null(WS_LEAF) && identical(WS_LEAF$species, sp)) d$short <- d$short | d$site %in% (WS_LEAF$excluded_sites %||% character(0))
       d$lb <- if ("leaf_active_lower_bound" %in% names(d)) d$leaf_active_lower_bound %in% TRUE else rep(FALSE, nrow(d))
+      # the within-species fit (WS_LEAF) leaves lower-bound sites out; say so on the marker
+      lb_out <- !is.null(WS_LEAF) && identical(WS_LEAF$species, sp)
       dom <- range(d$la, na.rm=TRUE); if (!all(is.finite(dom)) || diff(dom) == 0) dom <- c(min(d$la,na.rm=TRUE)-1, max(d$la,na.rm=TRUE)+1)
       pal <- leaflet::colorNumeric("YlGn", domain = dom, na.color = "#c4c0b2")
       base <- ifelse(d$short, "#c4c0b2", pal(d$la))
       d$hov <- paste0("<b>", sp, "</b> @ ", d$site, "<br>lat ", sprintf("%.1f", d$lat), "°N · ",
         ifelse(d$lb, sprintf("at least %d days", as.integer(round(d$la))), sprintf("%d days", as.integer(round(d$la)))),
         " a year (n=", d$n_ind, " plants)",
-        ifelse(d$lb, "<br>open marker: spans run into the year's first or last visit", ""),
+        ifelse(d$lb, paste0("<br>open marker: spans run into the year's first or last visit",
+                            if (lb_out) "; left out of the within-species fit" else ""), ""),
         ifelse(d$short, "<br>grey: fewer than three seasons behind this value; left out of the within-species fit", ""))
       return(plotly::plot_ly(d, x=~lat, y=~la, type="scatter", mode="markers", text=~hov,
         marker=list(size=12, color=base, symbol=ifelse(d$lb, "circle-open", "circle"),
@@ -1415,9 +1432,9 @@ server <- function(input, output, session) {
           tags$li("give a calendar-year green-up for evergreens, cacti or annuals that sprout with autumn rain;"),
           tags$li("treat a Young-leaves green-up as the same day-for-day event as bud-break;"),
           tags$li("read a green-up range as a confidence interval: it bounds visit spacing and censoring, not sampling error;"),
-          tags$li("give a green-up where most plants were already greening at the first visit, or from fewer than three seasons;"),
+          tags$li("give a single green-up day where most plants were already greening at the first visit, or any green-up from fewer than three seasons;"),
           tags$li("read \"at least N days\" of leaf-active as the full leaf period: those spans run into the year's first or last visit, so the true period is longer;"),
-          tags$li("give a trend direction that flips depending on how the censoring-heavy points are treated (those read \"depends\" and no direction is claimed);"),
+          tags$li("give a trend direction that flips depending on how the censoring-heavy points are treated, or that is not confirmed once each species is compared only with its own other years (no direction is claimed for those);"),
           tags$li("fit a leaf-active slope through lower-bound sites: they are drawn open and left out."))),
       div(class="about-card", h4(bs_icon("graph-down-arrow"), " Why it matters"),
         p("Green-up and bloom timing can respond to climate and can alter overlap with pollinators or migrating birds. This app exposes timing and support; it does not estimate those drivers, causal effects, or species mismatches."),

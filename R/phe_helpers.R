@@ -771,8 +771,16 @@ trend_hollow <- function(tr) {
 # x se) spanning zero -> "none". A and B both excluding zero on the same side ->
 # "up" (positive slope: later green-up or a longer leaf season) or "down",
 # reported from A. A excluding zero while B does not, or points the other way ->
-# "depends" (the direction rests on the left-out points). n_left_out = hollow
-# points; site_yr = fit A's year medians.
+# "depends" (the direction rests on the left-out points; reason "left_out").
+# Fit C holds the species list still: the solid points again, each species
+# centred on the mean of its own solid points (a species with one solid point
+# shows no change of its own and is left out), then lm(year median of the
+# centred points ~ year). The species behind a year median change from year to
+# year (NEON widened the rosters about 2021), so fit A can move when no species
+# did. A direction is claimed only when C also excludes zero on A's side;
+# otherwise, or when C cannot be fitted, "depends" with reason "species" (the
+# direction is not confirmed within species; C spanning zero can also be low
+# power). n_left_out = hollow points; site_yr = fit A's year medians.
 trend_verdict <- function(tr, hollow = trend_hollow(tr), min_years = TREND_MIN_YEARS) {
   yr_med <- function(d) {
     if (!nrow(d)) return(tibble::tibble(year = integer(), onset = numeric()))
@@ -788,20 +796,32 @@ trend_verdict <- function(tr, hollow = trend_hollow(tr), min_years = TREND_MIN_Y
     list(slope = co[2, 1], lo = co[2, 1] - tc * co[2, 2], hi = co[2, 1] + tc * co[2, 2])
   }
   if (is.null(tr) || !nrow(tr))
-    return(list(verdict = "too_short", slope = NA_real_, lo = NA_real_, hi = NA_real_,
-                slope_all = NA_real_, lo_all = NA_real_, hi_all = NA_real_, ny = 0L, ny_all = 0L,
+    return(list(verdict = "too_short", reason = NA_character_, slope = NA_real_, lo = NA_real_, hi = NA_real_,
+                slope_all = NA_real_, lo_all = NA_real_, hi_all = NA_real_,
+                slope_within = NA_real_, lo_within = NA_real_, hi_within = NA_real_, ny = 0L, ny_all = 0L,
                 n_points = 0L, n_left_out = 0L, site_yr = tibble::tibble(year = integer(), onset = numeric())))
   hollow <- hollow %in% TRUE
-  site_yr <- yr_med(tr[!hollow, , drop = FALSE]); all_yr <- yr_med(tr)
+  solid <- tr[!hollow, , drop = FALSE]
+  site_yr <- yr_med(solid); all_yr <- yr_med(tr)
   a <- fit(site_yr); b <- fit(all_yr)
+  # fit C: within-species change only (see the header)
+  cen <- solid[0, , drop = FALSE]
+  if (nrow(solid) && "scientificName" %in% names(solid)) {
+    sp <- as.character(solid$scientificName)
+    cen <- solid[stats::ave(rep(1L, nrow(solid)), sp, FUN = sum) >= 2L, , drop = FALSE]
+    if (nrow(cen)) cen$onset <- cen$onset - stats::ave(cen$onset, as.character(cen$scientificName))
+  }
+  w <- fit(yr_med(cen))
   side <- function(f) if (!is.finite(f$lo)) 0L else if (f$lo > 0) 1L else if (f$hi < 0) -1L else 0L
-  sa <- side(a); sb <- side(b)
+  sa <- side(a); sb <- side(b); sw <- side(w)
   verdict <- if (nrow(site_yr) < min_years) "too_short" else if (sa == 0L) "none" else
-    if (sb == sa) (if (sa > 0L) "up" else "down") else "depends"
+    if (sb != sa || sw != sa) "depends" else if (sa > 0L) "up" else "down"
+  reason <- if (verdict != "depends") NA_character_ else if (sb != sa) "left_out" else "species"
   # a refused verdict carries no slope, so no caller can print one
-  if (verdict == "too_short") a <- b <- list(slope = NA_real_, lo = NA_real_, hi = NA_real_)
-  list(verdict = verdict, slope = a$slope, lo = a$lo, hi = a$hi,
+  if (verdict == "too_short") a <- b <- w <- list(slope = NA_real_, lo = NA_real_, hi = NA_real_)
+  list(verdict = verdict, reason = reason, slope = a$slope, lo = a$lo, hi = a$hi,
        slope_all = b$slope, lo_all = b$lo, hi_all = b$hi,
+       slope_within = w$slope, lo_within = w$lo, hi_within = w$hi,
        ny = nrow(site_yr), ny_all = nrow(all_yr), n_points = nrow(tr), n_left_out = sum(hollow),
        site_yr = site_yr)
 }
@@ -1186,29 +1206,34 @@ site_phe_summary <- function(obs, inds, meta, ind_s = NULL) {
 # mixes at every site; holding ONE widespread species constant removes that
 # confound. On the 2026-10-21 bundles red maple (Acer rubrum, 8 sites with at
 # least 3 seasons; SCBI's single season is dropped) gives green-up +4.33 d per
-# degree N (95% CI 1.91 to 6.76, R2 0.76, rho 0.87) and leaf-active -8.25 days
-# per degree N (-11.99 to -4.51, R2 0.83, rho -0.92).
+# degree N (95% CI 1.91 to 6.76, R2 0.76, rho 0.87). For leaf-active its two
+# northernmost sites, TREE and UNDE, are lower bounds and are left out (bound =
+# "leaf_active_lower_bound"): 6 sites, -8.47 days per degree N (-15.56 to -1.37),
+# rho -0.83 (-0.99 to 0.13). With them the fit read -8.25 (-11.99 to -4.51).
 # Reads the precomputed national_onsets table (one row per site x species) for one
 # value column (greenup, or leaf_active with years = "leaf_n_years"). Rows whose
 # value or lat is not finite, or with fewer than min_years supported years behind
 # the value, are dropped BEFORE the species is chosen, so a species cannot win on
-# sites that rest on one or two seasons. The species with the most remaining sites
+# sites that rest on one or two seasons. So are rows whose `bound` column is TRUE
+# (a value that is only a floor cannot anchor a slope). The species with the most remaining sites
 # (at least min_sites; ties to the first in radix order) is fitted value ~ lat with
 # base lm (slope, t CI, R2, p), plus Spearman's rho with a Fisher z interval using
 # the Bonett-Wright variance (NA at perfect ranks, where atanh is infinite).
 # n_excluded_short and excluded_sites name the chosen species' rows the year floor
-# dropped. NULL when a needed column is missing, when no species qualifies, or when
+# dropped; n_excluded_bound and excluded_bound_sites those the bound flag dropped. NULL when a needed column is missing, when no species qualifies, or when
 # a site appears twice within the chosen species (a growth-form split that would
 # double-count the site). The site column is optional; without it the duplicate
 # check and excluded_sites are skipped.
 within_species_gradient <- function(national_onsets, value = "greenup", years = "n_years",
-                                    min_sites = 6, min_years = SUPPORT_MIN_YEARS) {
+                                    min_sites = 6, min_years = SUPPORT_MIN_YEARS, bound = NULL) {
   no <- national_onsets
   if (is.null(no) || !nrow(no) || !all(c("scientificName", value, years, "lat") %in% names(no))) return(NULL)
   v <- suppressWarnings(as.numeric(no[[value]])); ny <- suppressWarnings(as.numeric(no[[years]]))
   has_site <- "site" %in% names(no)
   ok_val <- is.finite(v) & is.finite(no$lat) & !is.na(no$scientificName)
-  keep <- ok_val & !is.na(ny) & ny >= min_years
+  is_bound <- if (!is.null(bound) && bound %in% names(no)) no[[bound]] %in% TRUE else rep(FALSE, nrow(no))
+  enough <- !is.na(ny) & ny >= min_years
+  keep <- ok_val & enough & !is_bound
   if (!any(keep)) return(NULL)
   sp_all <- as.character(no$scientificName[keep])
   tab <- table(factor(sp_all, levels = sort(unique(sp_all), method = "radix")))
@@ -1216,8 +1241,10 @@ within_species_gradient <- function(national_onsets, value = "greenup", years = 
   sp <- names(tab)[which.max(tab)]   # first maximum in radix order wins a tie
   in_sp <- no$scientificName %in% sp
   if (has_site && anyDuplicated(as.character(no$site[in_sp]))) return(NULL)
-  short <- in_sp & ok_val & !keep
+  short <- in_sp & ok_val & !enough
+  bounded <- in_sp & ok_val & enough & is_bound
   excluded <- if (has_site) sort(unique(as.character(no$site[short])), method = "radix") else character(0)
+  excluded_bound <- if (has_site) sort(unique(as.character(no$site[bounded])), method = "radix") else character(0)
   d <- data.frame(value = v[in_sp & keep], lat = no$lat[in_sp & keep])
   if (nrow(d) < 3 || diff(range(d$lat)) == 0) return(NULL)
   fit <- stats::lm(value ~ lat, data = d); co <- summary(fit)$coefficients
@@ -1233,7 +1260,8 @@ within_species_gradient <- function(national_onsets, value = "greenup", years = 
        lo = slope - tcrit*se, hi = slope + tcrit*se,
        r2 = summary(fit)$r.squared, p = co[2,4],
        rho = rho, rho_lo = rho_ci[1], rho_hi = rho_ci[2],
-       n_excluded_short = sum(short), excluded_sites = excluded)
+       n_excluded_short = sum(short), excluded_sites = excluded,
+       n_excluded_bound = sum(bounded), excluded_bound_sites = excluded_bound)
 }
 
 # one row per (site × species-level taxon) with ≥3 individuals: feeds the

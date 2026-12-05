@@ -194,6 +194,15 @@ greenup_supported; n_leaf_supported_years = years with leaf_supported.
 - Verdict: fit A = lm(year median ~ year) over the solid points only (the year median is
   the median of that year's solid species points); fit B = the same over all points as
   recorded. Fewer than 6 years with a solid point -> "too short". A's 95% CI spans zero ->
-  no detectable shift. A excludes zero and B excludes zero on the same side -> a direction,
-  reported from A with "N of M points left out". A excludes zero but B does not (or B points
-  the other way) -> "the direction depends on the left-out points".
+  no detectable shift. A excludes zero but B does not (or B points the other way) -> "the
+  direction depends on the left-out points". Fit C holds the species list still: the solid
+  points again, each species centred on the mean of its own solid points (a species with
+  one solid point is left out), then lm(year median of the centred points ~ year). A, B and
+  C all exclude zero on the same side -> a direction, reported from A with "N of M points
+  left out". A and B agree but C does not exclude zero on A's side (or C cannot be fitted)
+  -> "the direction is not confirmed within species: the species watched changed from year
+  to year".
+
+Amended 2026-12-04 (fit C; hk's review of pull request 14, wording signed by iris). The
+species behind a year median change from year to year, so fit A can move when no species
+did. On the RELEASE-2026 bundles no site states a direction under this rule.

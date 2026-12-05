@@ -4,6 +4,155 @@ This is the durable cross-session record for the application, its scientific
 contract, generated data, release state, and publication evidence. Read it before
 work and re-read the latest entry immediately before appending or revising it.
 
+## 2026-12-04 22:45 MST (2026-12-05 05:45 UTC) - [Claude] PR #14 brought up to `master`, reviewed again, not merged
+
+- Scope: worktree branch `pr14/merge-master`, pushed to
+  `fix/phenology-audit-12-13` (PR #14). `origin/master` `a2cbd6a` was merged
+  into the October head `1e6f5f8` (merge base `b6bc165`, 16 conflicted files);
+  the merge commit is `7479d2b`, and one commit of review fixes follows it.
+  Nothing was merged to `master`, dispatched or deployed. The owner's clone was
+  only fetched.
+- Why now: on `master`, `individual_summary()` reassigns `greenup`, `flower`,
+  `leaf_off` and `leaf_active` inside one `summarise()` and then counts years from
+  the collapsed value, so `greenup_n_years`, `flower_n_years` and
+  `leaf_active_n_years` in the per-plant export are 0 or 1 (ABBY: 205 plants at 1,
+  24 at 0, while `n_years` runs 1 to 9). This branch computes the counts first.
+- Review branch: at 2026-12-05 05:38 UTC `automation/plant-phenology-data-refresh`
+  still held the 2026-11-07 candidate `e5c7546`, which the December record below
+  already judged as no new data. The 2026-12-05 13:17 UTC run had not happened,
+  so the merge started from `master`. A candidate built before this branch
+  merges must not be merged after it: its bundles carry `master`'s summaries.
+  Dispatch a refresh from the new `master` instead.
+- Kept from `master`, byte for byte: `.github/workflows/check.yml`, `live.yml`,
+  `refresh-data.yml` and all of `ci/` (`git diff origin/master -- .github ci` is
+  empty; the suite lint reports `ci=template ok (13 files)`). Also `APP_REVISION`
+  and `<meta name="neon-app-revision">`, the picker, popup and copy fixes, the
+  one-value Map legend, the README structure and screenshots, `LICENSE`.
+- Kept from this branch: the green-up and leaf-active method
+  (`R/phe_helpers.R`, `scripts/headline_rules.md`, `scripts/headline_oracle.R`),
+  all 50 data files, `R/report_pdf.R`, full-roster search, `?site=` deep links,
+  the escaping of NEON strings, the computed About and banner copy.
+- Not carried from this branch. Each is a choice the owner can reverse:
+  - `ci.yml` and `post-deploy.yml` (deleted on `master`);
+  - `APP_BUILD` and the `plant-phenology-v1 build-<id>` marker
+    (`neon-app-revision` proves the served commit; the ready marker is the plain
+    `plant-phenology-v1` again);
+  - three October additions to `refresh-data.yml`: the "Phenology refresh ready
+    for review" issue with `issues: write`, the in-workflow NEON release and
+    issue-log watch, and the `neonUtilities@4.0.1` pin with its assertion.
+    `master`'s workflow is kept whole; the suite probe already reports a release
+    newer than `release_pin`;
+  - a second Enter and Space handler for quality flags in `www/pincards.js`
+    (`master`'s handler in `www/app.js` stays, so one key press fires once).
+- Derived data: `master` changed no file under `data/` or `data-sample/` after
+  `b6bc165`, so the branch's 50 data files are already built on the current
+  bundles. Proof: `normalize_empty_trends.R` plus `rebuild_indexes.R`, run in a
+  scratch copy on the committed files and again starting from `master`'s 46
+  bundles, reproduced all 50 files byte for byte. The review fixes below change
+  no stored value (the trend verdict and the single-species gradient are
+  computed when the app runs), so no data file changed in either commit.
+- Fixed while merging (not in the October head):
+  - open and hollow markers were invisible in four plots (trend, Onset Lab, both
+    Across sites plots). The code set `marker.color` to transparent for them, and
+    plotly strokes an open symbol with `marker.color`. In the browser the
+    leaf-active plot drew 15 of its 42 markers; it now draws 42, 27 of them open.
+  - the trend plot's notes sat at separate paper heights and ran into each other
+    when the plot was short; they are one wrapped annotation above the plot.
+  - `scripts/test_helpers.R` gained two tests on the ABBY bundle: the exported
+    `*_n_years` equal the supported years counted from the plant-year table, and
+    they are not capped at 1.
+  - README, DEPLOY.md step 7 and `docs/project-status.md` describe the merged
+    method and CI.
+- Method review, iris (phenology) and hk (statistics), on the merged tree. Both
+  returned "ship with fixes". Both reproduced the estimand: iris by hand checks
+  and by confirming on all 46 bundles that each `*_n_years` equals the count of
+  supported years; hk by recounting seven count columns for 9,537 plants and
+  re-deriving the headline at 46 of 46 sites.
+  - Fixed, hk must-fix 1: a trend direction could come from a changing species
+    list alone. `trend_verdict()` gained fit C (each species centred on its own
+    mean, then the year medians), and a direction now needs A, B and C to agree;
+    otherwise the banner reads "not confirmed within species". iris signed the
+    amended section 9 of `scripts/headline_rules.md` with that wording. On the
+    current bundles no site states a direction: green-up reads "depends" at ABBY,
+    JERC, SCBI (species) and BLAN (left-out points), leaf-active at OAES
+    (species) and CPER (left-out points). `master` states a green-up direction
+    at 6 sites and a leaf-active direction at 4.
+  - Fixed, hk must-fix 2: the single-species leaf-active fit ran through sites
+    whose value is only a low estimate. `within_species_gradient()` takes a
+    `bound` column and leaves those sites out by name. Red maple now reads -8.5
+    days per degree (-15.6 to -1.4) over 6 sites, rho -0.83 (-0.99 to 0.13),
+    with TREE and UNDE left out; with them it read -8.3 (-12.0 to -4.5).
+  - Fixed, iris must-fix: the codebook rows for `greenup_n_years`,
+    `flower_n_years` and `leaf_active_n_years` said what the columns were meant
+    to be on `master`; they now say "supported years" and list why a count is 0.
+  - Fixed, wording and codebook: the About bullet that contradicted the
+    "N or earlier" display; the Overview sentence for a range ("The median
+    green-up day lies between"); "at least N days" described as a low estimate,
+    not a strict minimum (leaf-active credits half of each gap between a "no"
+    and a "yes" visit); the Young leaves record gap of 2020 to 2021; `flower`
+    has no bracket or censoring flag; `carryover` cannot tell a carried-over
+    year with no later flush from no record; `n_years_watched` is blank for 288
+    roster plants with no key metric; SERC removed from the codebook's list of
+    dropped growth forms (only LAJA's are dropped).
+  - Deferred, each needs a rule-sheet change, a rebuild and the owner's yes:
+    1. iris: drop a growth form with fewer than 3 supported green-up years
+       (one 2017 season of *Ephedra viridis* moves MOAB's headline to day 62;
+       without it MOAB reads about day 43 to 63);
+    2. iris: no single value where the per-plant medians are spread 90 days or
+       more (LAJA "144 to 160" rests on 57 forbs over 3 years);
+    3. iris: a support rule for the 2020 to 2021 Young leaves gap;
+    4. both: export columns `greenup_upper_bound` (1,295 of 7,574 plant medians)
+       and a flowering censoring flag (727 of 14,070);
+    5. hk: show the number of plants and the spread beside each headline (13 of
+       37 sites move 7 days or more with one year left out);
+    6. hk: a strict minimum for leaf-active beside the midpoint value, and a
+       threshold-sensitivity table in `verify_bundle.R` (SRER 2021 sits exactly
+       on the censoring cut; LAJA 2021 at 0.723 of the 0.75 visit cut);
+    7. hk: draw range sites open on the latitude plot (their stored median runs
+       4 to 15 days late).
+  - hk's caveat for the post-merge refresh: it re-derives every cut from raw
+    NEON, and LAJA, SRER and SERC can change display status on a handful of rows.
+  - hk was asked to re-check the two must-fix implementations (fit C and the
+    `bound` argument) on the final tree. Its answer had not come back when
+    this entry was written; the PR #14 description records it.
+- Commands and results (macOS, R 4.5.2, Node 24):
+  - `node ci/manifest.mjs fix`: 63 files, 92 package records unchanged from
+    `master`, `R/report_pdf.R` added.
+  - `BOOT_PORT=7482 bash ci/local.sh`: passed on the final tree. Static and parse
+    steps, 5 message handlers, cover check, `test_bundle_identity.R`,
+    `test_helpers.R` 50 of 50, `data/` and `data-sample/` equal a rebuild,
+    `verify_bundle.R` (46 bundles; oracle compared 46 sites, 369 site-years,
+    34,474 plant-years and 710 species rows with 0 mismatches), boot, and 63
+    manifest files.
+  - `neon-suite-lint.mjs --app phenology --worktree`: green, 0 red, 0 yellow
+    (`master` shows 4 yellow L13 findings for the `summarise()` reassignment).
+  - Browser (built-in pane, local `runApp`, 800 px and 375 px) on the merge
+    commit: SRER "73 to 91", ONAQ "49 or earlier", ABBY 106, LAJA leading with
+    "at least 336" days and the 19% badge; Across sites in both metrics; the
+    trend panel at ABBY and ONAQ; Search finds *Larrea tridentata* at SRER; no
+    horizontal overflow at 375 px; no server or console errors.
+    `phe_report_pdf()` wrote a PDF for SRER, STER, ONAQ and LAJA.
+  - Browser on the final tree (port 7481): the ABBY trend banner reads "The
+    direction here is not confirmed within species" with the within-species
+    change of 1.2 days/yr (-1.8 to 4.3); the Across sites leaf-active banner
+    gives red maple over 6 sites, -8.5 days per degree, and names TREE and UNDE
+    as left out; the SRER Overview reads "The median green-up day lies between
+    Mar 14 and Apr 01 (day 73 to 91)"; the ONAQ Overview calls "at least 100
+    days" a low estimate. No server errors.
+- Before and after: the 46-site table (headline green-up, coverage, leaf-active,
+  trend banners, years used, record counts) is in the PR #14 description.
+- Not verified: Safari, Edge, a real phone, the deployed app, the PDF and CSV
+  download links clicked in a browser, the reworded verdict line in a rendered PDF (its
+  text was read from `rp_verdict()` for ABBY, BLAN and SRER), and the raw refresh path (only the refresh workflow runs it; the identity-row rule first
+  acts on raw data there).
+- Residual risks: the README screenshots in `assets/` were taken on `master` and
+  show the old green-up numbers. The low end of the leaf-active palette is pale
+  on the card background, so open markers there are faint. The green-up
+  gradient caption is clipped at narrow widths (also on `master`).
+- Next action: the owner reads the table in the PR and decides. After a merge:
+  `check` and `live` on the merge commit, a refresh dispatched from the new
+  `master`, and new README screenshots.
+
 ## 2026-12-05 MST - [Claude] `live` proves which commit Connect serves, draft PR from `ci/app-revision`
 
 - Scope: branch `ci/app-revision` from `origin/master` `4be65b8`. `global.R` sets

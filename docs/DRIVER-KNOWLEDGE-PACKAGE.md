@@ -10,6 +10,44 @@
   nor the existing temperature -> green-up vote is authorized to change or vote in
   Driver from this package.
 
+## 2026-12-04 PR #14 merged up to `master`, method reviewed again
+
+- Decision: `HOLD / NO DRIVER BYTE CHANGE` (`scientific-contract`,
+  `Driver-impacting`). Nothing here authorizes a Driver change. The application
+  contract for the bracketed estimand stays `PENDING` until PR #14 merges,
+  Connect deploys it and the post-merge raw refresh passes.
+- The `HOLD` on `*_n_years` in the December polish entry below is answered by
+  this branch, not yet by `master`: the counts are computed before the medians,
+  and two tests on the ABBY bundle prove they equal the supported years in the
+  plant-year table (0 to 6 there). Until the merge and the deploy, the live
+  export still carries 0 or 1.
+- Trend directions (`CONTEXT`, not a vote). A direction now also has to hold with
+  each species compared only with its own other years (fit C, rule sheet section
+  9, amended 2026-12-04, wording signed by iris), because the species behind a
+  year median change from year to year. On the RELEASE-2026 bundles no site
+  states a green-up or leaf-active direction. The directions `master` prints
+  (green-up at ABBY, BONA, DSNY, LENO, SOAP and TALL; leaf-active at ABBY, RMNP,
+  SERC and TREE) have no support under this rule and must not be read into
+  Driver.
+- Single-species gradient. The leaf-active fit leaves out sites whose value is
+  only a low estimate: red maple over 6 sites, -8.5 days per degree north (95% CI
+  -15.6 to -1.4), Spearman rho -0.83 with an interval that spans zero; TREE and
+  UNDE are named as left out. The green-up fit is unchanged (8 sites, +4.3).
+  Both are descriptive space-for-time patterns; no temperature effect is claimed.
+- Stored data: no bundle, index or `trend` row changed in this pass. The trend
+  verdict and the gradient are computed when the app runs.
+- Not carried from the 2026-10-26 entry: the NEON release and issue-log watch
+  inside `refresh-data.yml` (`master`'s workflow is kept whole). The suite probe
+  reports a NEON release newer than the pinned one. The two issue-log facts
+  (core sites only from 2026; DELA ended on 2025-12-31) still stand, and nothing
+  in this repository warns on them now.
+- Open method items from the iris and hk reviews, each needing the owner's yes,
+  a rule-sheet change and a rebuild: growth forms with fewer than 3 supported
+  green-up years (MOAB), a spread rule for LAJA, the 2020 to 2021 Young leaves
+  gap, and export flags for green-up upper bounds and flowering censoring. Until
+  then treat MOAB's day 62 and LAJA's "144 to 160" as weak, and do not use
+  either as a Driver input.
+
 ## 2026-12-04 December polish pass
 
 - Decision: `NONE / NO DRIVER BYTE CHANGE` (`app-shell`, `suite-platform`).

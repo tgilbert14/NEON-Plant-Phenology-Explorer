@@ -112,7 +112,9 @@ site_table <- if (length(BUNDLED)) {
 # green-up over n_years, leaf-active over leaf_n_years. Each is NULL when no
 # species spans enough sites with three or more seasons; the server guards that.
 WS_GREENUP <- tryCatch(within_species_gradient(NATIONAL_ONSETS), error = function(e) NULL)
-WS_LEAF <- tryCatch(within_species_gradient(NATIONAL_ONSETS, value = "leaf_active", years = "leaf_n_years"),
+# leaf-active: a site value that is only a lower bound is left out of the fit
+WS_LEAF <- tryCatch(within_species_gradient(NATIONAL_ONSETS, value = "leaf_active", years = "leaf_n_years",
+                                            bound = "leaf_active_lower_bound"),
                     error = function(e) NULL)
 # Disclose a site's share of 'uncertain' status records at or above this (iris).
 # phe_helpers.R defines no constant for it, so it lives here.

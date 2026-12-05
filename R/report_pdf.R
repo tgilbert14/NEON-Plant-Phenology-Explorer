@@ -331,7 +331,9 @@ rp_verdict <- function(tr, leaf = FALSE) {
     too_short = sprintf("Too short to fit a trend: %d %s with a solid median; about %d or more are needed.%s",
                         v$ny, rp_plural(v$ny, "year"), TREND_MIN_YEARS, left),
     none = sprintf("No detectable linear shift (%.1f days/yr, 95%% interval %.1f to %.1f).%s", v$slope, v$lo, v$hi, left),
-    depends = sprintf("The direction depends on how the left-out points are treated, so none is claimed.%s", left),
+    depends = if (identical(v$reason, "species"))
+        sprintf("The year medians move, but the direction is not confirmed within species (the species watched changed from year to year), so none is claimed.%s", left)
+      else sprintf("The direction depends on how the left-out points are treated, so none is claimed.%s", left),
     up = , down = sprintf("Changed %.1f days/yr %s (95%% interval %.1f to %.1f), descriptive only.%s", abs(v$slope),
                           if (leaf) (if (v$verdict == "up") "longer" else "shorter") else (if (v$verdict == "up") "later" else "earlier"),
                           v$lo, v$hi, left),
@@ -597,7 +599,7 @@ phe_report_pdf <- function(file, site, label, inds, obs, ind_summary, site_row,
     "Read a green-up range as a confidence interval; it bounds visit spacing and censoring, not sampling error.",
     "Give a green-up where most plants were already greening at their first visit (an upper bound only), or from fewer than three seasons.",
     "Read \"at least N days\" of leaf-active as the full leaf period; those spans run into the year's first or last visit.",
-    "Give a trend direction that flips depending on how the censoring-heavy points are treated; those trends claim no direction.",
+    "Give a trend direction that flips depending on how the censoring-heavy points are treated, or that is not confirmed within species; those trends claim no direction.",
     "Fit a leaf-active slope through lower-bound sites or points; they are left out.",
     "Estimate plant abundance, productivity or demographic performance, or attribute a trend to climate.")
   for (s in cannot) y <- rp_para(st, paste0("-  ", s), y, fontsize = 9, gap = 0.03, indent = 0.1)
