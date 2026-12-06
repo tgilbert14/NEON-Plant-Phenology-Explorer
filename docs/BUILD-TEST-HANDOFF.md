@@ -4,6 +4,89 @@ This is the durable cross-session record for the application, its scientific
 contract, generated data, release state, and publication evidence. Read it before
 work and re-read the latest entry immediately before appending or revising it.
 
+## 2026-12-06 14:10 MST (2026-12-06 21:10 UTC) - [Claude] "All species" is in the Phenology Clock's species list, on `fix/clock-all-species`; draft pull request, not merged
+
+- Scope: branch `fix/clock-all-species` from `master` `5e4d0b3` (the merge of
+  PR #30). Changed: `ui.R` (the `clockSp` control), `scripts/test_ui_contracts.R`
+  (one check, 13 in all) and `manifest.json` (the `ui.R` checksum). `server.R`
+  is unchanged. No bundle, index, feed or package record changed. Driver
+  package decision: NONE (no estimand, feed or Driver artifact changed).
+  Nothing is merged and nothing is live.
+- Before: the clock opens on the site's most-monitored species, and "All
+  species" (value "", which `server.R` line 861 reads as all species) is the
+  way back to the pooled view the tab's caption describes. Built by
+  `selectInput()`, the control had no `allowEmptyOption`, so selectize 0.15.2
+  left the empty-value entry out of its list and used its words only as the
+  placeholder: a pointer or a tap could not choose it, and only Backspace sent
+  "".
+- The fix (`ui.R`): `selectizeInput(..., options = list(allowEmptyOption = TRUE,
+  placeholder = "All species"))`, as in Ground Beetle's compare picker. The
+  refill on each site load (`updateSelectInput()`, `server.R` line 450,
+  `selected = sel_sp`) is unchanged: it keeps "All species" = "" first, and the
+  browser rebuilds the control with the same settings. The placeholder keeps
+  the words on the field after Backspace. selectize centres an empty-value
+  entry in the list (`.selectize-dropdown-emptyoptionlabel`), as in Ground
+  Beetle.
+- Check: `scripts/test_ui_contracts.R` check 13 renders the control from
+  `ui.R`'s own call, reads its selectize settings and first choice, and reads
+  the refill in `server.R`. It fails on `5e4d0b3` (exit 1, settings
+  `{"plugins":["selectize-plugin-a11y"]}`; the new script run in a `git
+  archive` of `5e4d0b3`'s `ui.R`, `server.R`, `www/` and `scripts/`), and on
+  each of five changes to the branch: no placeholder, `allowEmptyOption =
+  FALSE`, another label, a refill without "All species", and a server-side
+  refill.
+- Measured on this Mac, R 4.5.2, shiny 1.14.0, selectize 0.15.2, Playwright
+  1.62.1 Chromium, `PHE_LIVE=0`, no NEON token, at 1440 px (mouse) and 390 px
+  (Pixel 7 profile, touch, taps): a `git archive` of `5e4d0b3` against the
+  branch, `?site=HARV`, then the Clock tab. "Server" is the clock's scope line,
+  which `server.R` builds from `input$clockSp`.
+
+  | | `5e4d0b3` | branch |
+  | --- | --- | --- |
+  | HARV, the list when the clock opens | 20 species, no "All species" | 21 entries, "All species" first |
+  | HARV first paint | Aralia nudicaulis L. | Aralia nudicaulis L. |
+  | pick "All species" by pointer or tap | not in the list | sends "", server: all species |
+  | after a species (Acer rubrum L.) | not in the list | still first; sends "", server: all species |
+  | Backspace, list closed | sends "", server: all species, placeholder "All species", focus stays | same |
+  | after a species, ArrowUp to the top and Enter | the top entry is Acer pensylvanicum L., which it sends | "All species"; sends "", server: all species, focus stays |
+  | STER (2 species) after change site and the Browse list | 2 entries, Triticum aestivum L. | 3 entries, "All species" first, Triticum aestivum L.; picking it sends "" |
+  | console errors | 0 | 0 |
+
+- Sites: the shortest species lists are KONA and STER (2 each), then DCFS and
+  STEI (3). No bundled site has `sel_sp` fall back to "": every site's
+  most-monitored species is in its list (46 of 46, the app's own helpers over
+  `data/sites/`).
+- Not met, left to the lead: Shiny's `selectize-plugin-a11y.js` does not
+  announce the new entry. selectize draws an empty-value entry afresh each
+  time it redraws the list (its render cache skips an empty value), and the
+  plugin gives entries `role="option"` and an id only when the list opens:
+  from an unfocused field the entry had no role and no id at 3 of 3 opens at
+  1440 and at 390 px, while a field that kept focus after a pick, or
+  ArrowDown, gave it both (3 of 3). When it is the active entry, the
+  combobox's `aria-activedescendant` stays on the previous species and the
+  plugin's live region keeps that name (3 of 3), because the plugin points only
+  at entries with a non-empty `data-value`. Ground Beetle's merged compare
+  picker has the same gap. A scratch copy with a non-empty value ("(all)",
+  with `server.R` lines 450 and 861 reading it as all species) gave the entry
+  `role="option"` and one id at 4 of 4 opens and named it in
+  `aria-activedescendant` and the live region at 3 of 3. It is not on this
+  branch, because it changes the value the server receives. No screen reader
+  was run.
+- The other empty-value pickers, read only and not changed: `indSel` ("Pick a
+  tagged plant...") is only a prompt, since the server ignores "" and the
+  empty Plant Profile is the state before a pick; `xsSpecies` shows an empty
+  entry only when the bundle has no species at two or more sites (the
+  committed one has 132), so it is a status line, not a state to return to.
+- `BOOT_PORT=7481 bash ci/local.sh` passed in 7 min 57 s (13 UI contract
+  checks; "phone ok: ?site=SRER, then HARV through the picker, at 390 px; the
+  band named HARV 1538 ms after Explore; no update refused"; "manifest files
+  ok: 68 files match").
+- Not verified: WebKit and Firefox, a real phone, a screen reader, the
+  deployed app.
+- Left: the lead's call on the announcement gap, the `check` run on the pull
+  request, the lead's review and merge, and the `live` workflow after the
+  merge. The branch `automation/plant-phenology-data-refresh` was not touched.
+
 ## 2026-12-06 11:41 MST (2026-12-06 18:41 UTC) - [Claude] climate layer 2026-12-4, `climate_nbsp()` on the driver card, and the CI template's setter scan and phone session, on `layer/2026-12-4`; draft pull request, not merged
 
 - Scope: branch `layer/2026-12-4` from `master` `dbae53d`. Changed:
