@@ -7,6 +7,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 # must keep its agreed content.
 node scripts/check_custom_message_handlers.mjs
 node scripts/check_cover.mjs
+# A load says "ready" only after the flush that switches tabs, and the picker
+# map draws after "change site" (scripts/check_tab_after_load.mjs is the
+# browser check).
+Rscript --vanilla scripts/test_ui_contracts.R
 
 # The numbers: bundle identity rules and the helper maths.
 Rscript --vanilla scripts/test_bundle_identity.R
