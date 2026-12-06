@@ -446,8 +446,8 @@ server <- function(input, output, session) {
     sp <- sort(unique(species_level_only(b$obs)$scientificName)); sp <- sp[!is.na(sp)]
     top_sp <- names(sort(table(species_level_only(b$inds)$scientificName), decreasing = TRUE))
     top_sp <- top_sp[!is.na(top_sp) & nzchar(top_sp)]
-    sel_sp <- if (length(top_sp) && top_sp[1] %in% sp) top_sp[1] else ""
-    updateSelectInput(session, "clockSp", choices = c("All species" = "", setNames(sp, sp)), selected = sel_sp)
+    sel_sp <- if (length(top_sp) && top_sp[1] %in% sp) top_sp[1] else unname(CLOCK_ALL_SPECIES)
+    updateSelectInput(session, "clockSp", choices = c(CLOCK_ALL_SPECIES, setNames(sp, sp)), selected = sel_sp)
     session$sendCustomMessage("pheSite", list(site = b$meta$site))   # for export filenames
     nav_select("tabs", "overview")
     # nav_select() and the update*Input() calls above wait for the end of this
@@ -858,7 +858,7 @@ server <- function(input, output, session) {
   # roster. Pure caption + emphasis over the existing weekly_yesrate output — NO
   # new computation, and every petal still draws (nothing is dropped).
   output$clockPlot <- renderPlotly({
-    obs <- rv$obs; req(obs); sci <- if (nzchar(input$clockSp %||% "")) input$clockSp else NULL
+    obs <- rv$obs; req(obs); sci <- clock_species(input$clockSp)   # "All species" or "" (Backspace) -> NULL
     wk <- weekly_yesrate(obs, sci); if (is.null(wk) || !nrow(wk)) return(note_plot("No phenophase records for that selection"))
     leaf_lead <- { gs <- greenup_coverage(rv$ind_summary); is.finite(gs) && gs < GU_COVERAGE_FLOOR }
     phs <- names(sort(PHENO_RANK[intersect(names(PHENO_RANK), unique(wk$phenophaseName))]))

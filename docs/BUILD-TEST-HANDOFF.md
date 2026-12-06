@@ -4,6 +4,114 @@ This is the durable cross-session record for the application, its scientific
 contract, generated data, release state, and publication evidence. Read it before
 work and re-read the latest entry immediately before appending or revising it.
 
+## 2026-12-06 15:00 MST (2026-12-06 22:00 UTC) - [Claude] "All species" has a value of its own in the Phenology Clock's species list, on `fix/clock-all-species`; draft pull request, not merged
+
+- Scope: branch `fix/clock-all-species` from `master` `5e4d0b3` (the merge of
+  PR #30). Changed: `global.R` (`CLOCK_ALL_SPECIES` and `clock_species()`),
+  `ui.R` (the `clockSp` control), `server.R` (the refill at lines 449 and 450
+  and the reader at line 861), `scripts/test_ui_contracts.R` (check 13, 13 in
+  all) and `manifest.json` (three checksums). No bundle, index, feed or package
+  record changed. Driver package decision: NONE (no estimand, feed or Driver
+  artifact changed). Nothing is merged and nothing is live.
+- Before: the clock opens on the site's most-monitored species, and "All
+  species" is the way back to the pooled view the tab's caption describes. Its
+  value was "", so selectize 0.15.2 left it out of the list and used its words
+  only as the placeholder: a pointer or a tap could not choose it, and only
+  Backspace sent "".
+- First attempt, replaced on this branch: `allowEmptyOption = TRUE` (as in
+  Ground Beetle's compare picker) listed the "" entry and made it pickable, but
+  Shiny's `selectize-plugin-a11y.js` neither labelled nor announced it.
+  selectize draws an empty-value entry afresh each time it redraws the list
+  (its render cache skips an empty value), the plugin gives `role="option"`
+  and an id only when the list opens, and it points `aria-activedescendant`
+  and its live region only at entries with a non-empty `data-value`. The lead
+  chose a value of its own.
+- What ships: `CLOCK_ALL_SPECIES <- c("All species" = "(all)")` in `global.R`,
+  read by `ui.R` and `server.R` (the value is written once). `clock_species()`
+  in `global.R` returns NULL, all species, for that value and for "", and the
+  species name otherwise; it is the only reader of `input$clockSp`
+  (`server.R` line 861). `ui.R`: `selectizeInput("clockSp", ..., choices =
+  CLOCK_ALL_SPECIES, width = "300px", options = list(placeholder =
+  names(CLOCK_ALL_SPECIES)))`, with no `allowEmptyOption` and no `selected`.
+  It stays `selectizeInput()`: `selectInput()` would mark the control nonempty,
+  so Backspace would put the old species back, and it takes no placeholder.
+  The refill keeps the entry first (`c(CLOCK_ALL_SPECIES, setNames(sp, sp))`)
+  and falls back to it when a site has no species; the first paint is still
+  the most-monitored species. The entry now sits left-aligned like the
+  species (the centring was selectize's style for an empty value).
+- After Backspace: the value is "", the server draws all species, focus stays
+  on the field, and the field shows the placeholder "All species" in grey
+  (rgb 117, 117, 117, as on master); the list that opens has "All species"
+  active and announced.
+- Check: `scripts/test_ui_contracts.R` check 13 takes the two definitions from
+  `global.R`, renders the control from `ui.R`'s own call, and reads the refill,
+  the fallback and every `input$clockSp` in `server.R`. It requires one
+  non-empty value labelled "All species", the constant and no copy of its
+  value in `ui.R` and `server.R`, the entry first in the build and in the
+  refill with the placeholder and no `allowEmptyOption`, and `clock_species()`
+  around every `input$clockSp`, returning NULL for the value, "", NULL and NA.
+  It fails on `5e4d0b3` and on `9b15820` (the `allowEmptyOption` head): the
+  new script, run beside a `git archive` of each, prints "[constant no, no
+  literal no, build no, refill no, reader no]". It also fails on each of 13
+  changes to the branch, at the part each breaks, while checks 1 to 12 pass
+  on every one of them: the value written into
+  `ui.R`, or into the `server.R` fallback; the value ""; the label "Every
+  species"; `allowEmptyOption` added back; no placeholder; `selectInput()`;
+  the entry last in the refill; the fallback back to ""; a server-side
+  refill; the old `nzchar()` reader; `clock_species()` without "", or
+  without the value.
+- Measured on this Mac, R 4.5.2, shiny 1.14.0, selectize 0.15.2, Playwright
+  1.62.1 Chromium, `PHE_LIVE=0`, no NEON token, at 1440 px (mouse) and 390 px
+  (Pixel 7 profile, touch, taps): a `git archive` of `5e4d0b3` against the
+  branch, `?site=HARV`, then the Clock tab. "Server" is the clock's scope line,
+  which `server.R` builds from `input$clockSp`. Both widths gave the same
+  results.
+
+  | | `5e4d0b3` | branch |
+  | --- | --- | --- |
+  | HARV, the list when the clock opens | 20 species, no "All species" | 21 entries, "All species" first |
+  | HARV first paint | Aralia nudicaulis L. | Aralia nudicaulis L. |
+  | pick "All species" by pointer or tap | not in the list | sends "(all)", server: all species |
+  | after a species (Acer rubrum L.) | not in the list | still first; sends "(all)", server: all species |
+  | after a species, ArrowUp to the top and Enter | the top entry is Acer pensylvanicum L., which it sends | "All species"; sends "(all)", server: all species, focus stays |
+  | Backspace, list closed | sends "", server: all species, placeholder "All species", focus stays | same |
+  | STER (2 species) after change site and the Browse list | 2 entries, Triticum aestivum L. | 3 entries, "All species" first, Triticum aestivum L.; picking it sends "(all)", server: all species |
+  | console errors | 0 | 0 |
+
+- Accessibility markup of the "All species" entry, by how the list opened,
+  three opens each at 1440 and at 390 px (counts per width; both widths gave
+  the same): its place, `role="option"` and an id; then ArrowUp to it, and
+  whether `aria-activedescendant` points at it and the live region says "All
+  species". No screen reader was run.
+
+  | how the list opened | `5e4d0b3` | `9b15820` (`allowEmptyOption`) | branch |
+  | --- | --- | --- | --- |
+  | from an unfocused field | not in the list | first 3 of 3; role and id 0 of 3; named 0 of 3 | first, role, id, named: 3 of 3 |
+  | from a field that kept focus after a pick | not in the list | first 3 of 3; role and id 3 of 3; named 0 of 3 | 3 of 3 |
+  | with ArrowDown | not in the list | first 3 of 3; role and id 3 of 3; named 0 of 3 | 3 of 3 |
+
+  On the branch the entry is one element across opens (cached, as the species
+  are); on `9b15820` it was a new element at each open.
+- Sites: the shortest species lists are KONA and STER (2 each), then DCFS and
+  STEI (3). No bundled site has `sel_sp` fall back to the entry: every site's
+  most-monitored species is in its list (46 of 46, the app's own helpers over
+  `data/sites/`).
+- The other empty-value pickers, read only and not changed: `indSel` ("Pick a
+  tagged plant...") is only a prompt, since the server ignores "" and the
+  empty Plant Profile is the state before a pick; `xsSpecies` shows an empty
+  entry only when the bundle has no species at two or more sites (the
+  committed one has 132), so it is a status line, not a state to return to.
+- `env -u NEON_TOKEN BOOT_PORT=7481 bash ci/local.sh` passed in 8 min 11 s on
+  this Mac with Playwright importable: "All 13 UI contract checks passed.",
+  "phone ok: ?site=SRER, then HARV through the picker, at 390 px; the band
+  named HARV 1541 ms after Explore; no update refused", "manifest files ok:
+  68 files match", "All local checks passed."
+- Not verified: WebKit and Firefox, a real phone, a screen reader, the
+  deployed app.
+- Left: the `check` run on the pull request, the lead's review and merge, and
+  the `live` workflow after the merge. The branch
+  `automation/plant-phenology-data-refresh` was not touched.
+
 ## 2026-12-06 11:41 MST (2026-12-06 18:41 UTC) - [Claude] climate layer 2026-12-4, `climate_nbsp()` on the driver card, and the CI template's setter scan and phone session, on `layer/2026-12-4`; draft pull request, not merged
 
 - Scope: branch `layer/2026-12-4` from `master` `dbae53d`. Changed:
