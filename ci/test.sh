@@ -13,6 +13,9 @@ Rscript --vanilla scripts/test_bundle_identity.R
 Rscript --vanilla scripts/test_helpers.R
 # The shared climate method: settings, seasons, the stated driver table.
 Rscript --vanilla scripts/test_climate.R
+# The layer, the table and the weather file are the release's, and Connect
+# publishes all three; the message names the file and the fix.
+Rscript --vanilla -e 'source("R/climate.R"); climate_ci_check("data", "terrestrial", "greenup_doy")'
 
 # The committed bundles and indexes must be what the committed bundles
 # produce. Normalize the bundles and rebuild the indexes in a scratch copy of
