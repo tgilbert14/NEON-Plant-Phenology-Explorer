@@ -81,10 +81,73 @@ js_code <- js_lines[!grepl("^\\s*(//|/?\\*)", js_lines)]
 done_calls <- grep("smtLoadDone(", js_code, fixed = TRUE, value = TRUE)
 count_body <- regmatches(js_text, regexpr("function animateCount\\(el\\) \\{[\\s\\S]*?\\n\\}",
                                           js_text, perl = TRUE))
+js_nc <- paste(js_code, collapse = "\n")
+done_handler <- regmatches(js_nc, regexpr(
+  'Shiny\\.addCustomMessageHandler\\("loadDone", function \\(msg\\) \\{[\\s\\S]*?\\n  \\}\\);',
+  js_nc, perl = TRUE))
+
+# ---- focus after a load (2026-12-06) -----------------------------------------
+# Mosquito's hero-band focus with Water Chemistry's guard. The server marks the
+# load that opened a site with loadDone list(ok = TRUE), sent from
+# session$onFlushed() after the flush that renders the hero; every refused load
+# sends list(), so it moves no focus. On ok the browser stops any scroll still
+# running and focuses #heroStats .hero-band (tabindex -1) without scrolling
+# while the band's top is on screen, unless the person is already on a visible
+# control outside the splash and the map popup. The browser measurement is in
+# docs/BUILD-TEST-HANDOFF.md (2026-12-06).
+done_payloads <- function(e, flushed = FALSE) {
+  if (!is.call(e)) return(NULL)
+  out <- NULL
+  if (on_session(e[[1]], "sendCustomMessage") && length(e) >= 3L &&
+      identical(e[[2]], "loadDone")) {
+    out <- data.frame(payload = paste(deparse(e[[3]]), collapse = " "), flushed = flushed)
+  }
+  inner <- flushed || on_session(e[[1]], "onFlushed")
+  for (i in seq_along(e)[-1L]) {
+    if (!identical(e[[i]], quote(expr = ))) out <- rbind(out, done_payloads(e[[i]], inner))
+  }
+  out
+}
+payloads <- do.call(rbind, lapply(server_exprs, done_payloads))
+ok_sends <- if (is.null(payloads)) NULL else payloads[payloads$payload == "list(ok = TRUE)", , drop = FALSE]
+check(!is.null(payloads) && nrow(ok_sends) == 1L && all(ok_sends$flushed) &&
+        all(payloads$payload[payloads$payload != "list(ok = TRUE)"] == "list()"),
+      "server.R: one loadDone carries ok = TRUE, sent from session$onFlushed() after a load; every other loadDone sends list()")
+check(length(done_handler) == 1L &&
+        grepl("if \\(msg && msg\\.ok\\) \\{\\n      if \\(smtHeroFocusOff\\) smtHeroFocusOff\\(\\);\\n      if \\(!smtFocusHeroBand\\(\\)\\) smtFocusHeroOnNextRender\\(\\);\\n    \\}",
+              done_handler, perl = TRUE) &&
+        lengths(regmatches(js_nc, gregexpr("smtFocusHeroBand(", js_nc, fixed = TRUE))) == 2L,
+      "www/app.js: the loadDone handler focuses the hero band only when the server says ok, and nothing else calls smtFocusHeroBand()")
+focus_fn <- regmatches(js_nc, regexpr("function smtFocusHeroBand\\(\\) \\{[\\s\\S]*?\\n\\}", js_nc, perl = TRUE))
+at <- function(s, x) regexpr(x, s, fixed = TRUE)[[1]]
+guard_terms <- c("a !== document.body", "a !== document.documentElement", "a !== band",
+                 "document.contains(a)", "a.getClientRects().length > 0",
+                 'a.closest("#splash")', 'a.closest(".leaflet-popup")')
+stop_scroll <- 'window.scrollTo({ top: window.scrollY, left: window.scrollX, behavior: "instant" });'
+check(length(focus_fn) == 1L &&
+        at(focus_fn, 'document.querySelector("#heroStats .hero-band")') > 0L &&
+        all(vapply(guard_terms, function(x) at(focus_fn, x) > 0L, logical(1))) &&
+        at(focus_fn, "if (inUse) return true;") > 0L &&
+        at(focus_fn, stop_scroll) > 0L &&
+        at(focus_fn, "if (inUse) return true;") < at(focus_fn, stop_scroll) &&
+        at(focus_fn, stop_scroll) < at(focus_fn, "var top = band.getBoundingClientRect().top;") &&
+        at(focus_fn, "var top = band.getBoundingClientRect().top;") < at(focus_fn, 'band.setAttribute("tabindex", "-1");') &&
+        at(focus_fn, 'band.setAttribute("tabindex", "-1");') < at(focus_fn, "band.focus({ preventScroll: true })") &&
+        at(focus_fn, "if (top < 0 || top >= window.innerHeight) window.scrollTo(0, 0);") >
+          at(focus_fn, "band.focus({ preventScroll: true })"),
+      "www/app.js: smtFocusHeroBand() leaves a person on a visible control outside the splash and the map popup, then stops any running scroll and focuses the band (tabindex -1) without scrolling while its top is on screen")
+phe_css <- paste(readLines(file.path(root, "www", "phe.css"), warn = FALSE, encoding = "UTF-8"),
+                 collapse = "\n")
+check(grepl("#heroStats .hero-band:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }",
+            phe_css, fixed = TRUE) &&
+        grepl("#heroStats .hero-band:focus:not(:focus-visible) { outline: none; }",
+              phe_css, fixed = TRUE),
+      "www/phe.css: the focused hero band shows the app's focus ring to keyboard users and none to pointer users")
 check(length(done_calls) == 2L &&
         sum(grepl("^function smtLoadDone\\(", done_calls)) == 1L &&
-        sum(grepl('Shiny.addCustomMessageHandler("loadDone", function (_msg) { smtLoadDone(); });',
-                  done_calls, fixed = TRUE)) == 1L &&
+        length(done_handler) == 1L &&
+        grepl("^Shiny\\.addCustomMessageHandler\\(\"loadDone\", function \\(msg\\) \\{\\n    smtLoadDone\\(\\);\\n",
+              done_handler, perl = TRUE) &&
         length(count_body) == 1L && !grepl("smtLoadDone", count_body, fixed = TRUE),
       "www/app.js: only the loadDone handler calls smtLoadDone(); the hero count-up only counts")
 

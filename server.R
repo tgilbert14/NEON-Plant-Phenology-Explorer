@@ -455,10 +455,12 @@ server <- function(input, output, session) {
     # the browser before the switch to Overview and the hero, and a tab chosen
     # in that moment was switched back when the flush landed. So the count-up
     # and the ready message go after the flush (the browser handles messages in
-    # order): by "ready", the switch and the hero are applied.
+    # order): by "ready", the switch and the hero are applied. ok = TRUE marks
+    # a load that opened a site: only then does the browser move focus to the
+    # hero band (refused loads send loadDone without it).
     session$onFlushed(function() {
       session$sendCustomMessage("countUp", list())
-      session$sendCustomMessage("loadDone", list())
+      session$sendCustomMessage("loadDone", list(ok = TRUE))
     }, once = TRUE)
     invisible(TRUE)
   }

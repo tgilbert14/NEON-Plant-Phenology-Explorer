@@ -243,6 +243,10 @@
    at content) but would if the cascade's overflow:hidden command-band style is
    ever ported here. See NEON-Driver-Cascade/www/cascade.css for the full story. */
 .hero-band { flex: 0 0 auto; margin: 4px 0 14px; }
+/* focus target after a load (tabindex=-1): the app's ring (the skip link's and
+   the QC flags') for keyboard users, none for pointer users */
+#heroStats .hero-band:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+#heroStats .hero-band:focus:not(:focus-visible) { outline: none; }
 .hero-title { font-weight: 700; color: var(--green); font-size: 17px; display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
 .hero-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .hero-stat { display: flex; gap: 12px; align-items: center; background: var(--paper); border: 1px solid var(--line);
