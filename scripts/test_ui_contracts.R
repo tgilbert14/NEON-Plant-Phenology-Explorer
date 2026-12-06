@@ -161,4 +161,46 @@ resize_at <- regexpr('HTMLWidgets.find("#nationalMap");\n        if (w && w.resi
 check(kick_at > 0L && resize_at > kick_at,
       "kickMaps calls the picker widget's own resize() once the picker has a width")
 
+# ---- the overlay's safety net (2026-12-06) -----------------------------------
+# When no loadDone comes, smtLoadStart() writes a note at 90 s and lifts the
+# overlay 5 s later. The 5 s lift was an unstored setTimeout inside the 90 s
+# callback, so a late loadDone and a new start inside those 5 s let the earlier
+# load's lift close the new load's overlay. Every timer smtLoadStart() sets is
+# now stored in smtSafetyTimer, which smtLoadDone() and the next smtLoadStart()
+# clear first (as in Small Mammal's scripts/test_ready_signal.R). This check
+# fails on master 75086d6; the browser version is the safety-net part of
+# scripts/check_tab_after_load.mjs.
+src <- gsub("/\\*.*?\\*/", "", js_text, perl = TRUE)                  # block comments out
+src <- gsub("(^|[^:\"'\\\\])//[^\n]*", "\\1", src, perl = TRUE)      # line comments out
+body_of <- function(src, name) {
+  at <- regexpr(sprintf("function %s(", name), src, fixed = TRUE)
+  if (at < 0) return("")
+  chars <- strsplit(substring(src, at), "")[[1]]
+  open <- match("{", chars)
+  if (is.na(open)) return("")
+  depth <- 0L
+  for (i in seq.int(open, length(chars))) {
+    if (chars[i] == "{") depth <- depth + 1L
+    if (chars[i] == "}") {
+      depth <- depth - 1L
+      if (depth == 0L) return(paste(chars[(open + 1L):(i - 1L)], collapse = ""))
+    }
+  }
+  ""
+}
+count_of <- function(x, re) sum(gregexpr(re, x, perl = TRUE)[[1]] > 0)
+load_start <- body_of(src, "smtLoadStart")
+load_done <- body_of(src, "smtLoadDone")
+n_set <- count_of(load_start, "\\bsetTimeout\\s*\\(")
+n_kept <- count_of(load_start, "\\bsmtSafetyTimer\\s*=\\s*setTimeout\\s*\\(")
+lift_re <- "\\bsmtSafetyTimer\\s*=\\s*setTimeout\\s*\\(\\s*smtLoadDone\\s*,\\s*5000\\s*\\)"
+clear_at <- regexpr("clearTimeout(smtSafetyTimer)", load_start, fixed = TRUE)
+set_at <- regexpr("smtSafetyTimer = setTimeout(", load_start, fixed = TRUE)
+check(n_set >= 2L && n_kept == n_set &&
+        count_of(src, "\\bsetTimeout\\s*\\(\\s*smtLoadDone\\b") == 1L && count_of(load_start, lift_re) == 1L &&
+        grepl("^\\s*clearTimeout\\(smtSafetyTimer\\);", load_done) && clear_at > 0 && set_at > clear_at,
+      sprintf(paste("www/app.js: every timer smtLoadStart() sets is stored in smtSafetyTimer (%d of %d), the one",
+                    "timed lift is smtSafetyTimer = setTimeout(smtLoadDone, 5000), and smtLoadDone() and",
+                    "smtLoadStart() clear smtSafetyTimer first"), n_kept, n_set))
+
 cat(sprintf("\nAll %d UI contract checks passed.\n", passed))
