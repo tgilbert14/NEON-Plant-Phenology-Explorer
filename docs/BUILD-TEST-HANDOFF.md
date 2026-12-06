@@ -4,6 +4,47 @@ This is the durable cross-session record for the application, its scientific
 contract, generated data, release state, and publication evidence. Read it before
 work and re-read the latest entry immediately before appending or revising it.
 
+## 2026-12-06 10:26 MST (2026-12-06 17:26 UTC) - [Claude] the overlay's 5 s lift is stored in `smtSafetyTimer`, on `fix/overlay-timer`; draft pull request, not merged
+
+- Scope: branch `fix/overlay-timer` from `master` `75086d6`. Changed:
+  `www/app.js` (`smtLoadStart()`), `manifest.json` (one checksum),
+  `scripts/test_ui_contracts.R`, `scripts/check_tab_after_load.mjs`. No
+  bundle, index, feed or package record changed. Nothing is merged and
+  nothing is live.
+- Before: the 5 s lift inside the 90 s safety net was a bare
+  `setTimeout(smtLoadDone, 5000)`, not stored in `smtSafetyTimer`, so neither
+  `smtLoadDone()` nor the next `smtLoadStart()` could clear it: a load started
+  inside those 5 s had its overlay closed by the earlier load's lift. It is
+  now `smtSafetyTimer = setTimeout(smtLoadDone, 5000)`, as in Small Mammal
+  (PR 115). The note was already put back at each start (`data-base`), so it
+  is unchanged.
+- Checks: `scripts/test_ui_contracts.R` (9 checks, was 8): every timer
+  `smtLoadStart()` sets is stored in `smtSafetyTimer`, the one timed lift is
+  `smtSafetyTimer = setTimeout(smtLoadDone, 5000)`, and both functions clear
+  the timer first. It fails on `75086d6` ("(1 of 2)", the new script run in a
+  `git archive` of `75086d6`). `scripts/check_tab_after_load.mjs` now also
+  runs the safety net on Playwright's clock, at 1440 and 390 px: up at 89 s
+  with the page's note and at 91 s with the 90 s note, down by 96 s; then a
+  second start 92 s into a first one, right after a `loadDone` and with none
+  between, must open with the page's note and still be up 10 s later.
+- Measured on this Mac, R 4.5.2, headless Chromium 151, 2026-12-06, `git
+  archive` of `75086d6` and of the branch, each run with `PHE_LIVE=0`, no NEON
+  token:
+
+  | | `75086d6` | branch |
+  | --- | --- | --- |
+  | sites that keep the chosen tab (SRER, HARV, KONZ, JORN, MOAB) | 5 of 5 | 5 of 5 |
+  | safety-net checks passed (1440 and 390 px) | 12 of 16 | 16 of 16 |
+  | a second start 92 s into a first (with or without a `loadDone` between), 10 s later | down (the first load's lift closed it) | up, note "Building the phenology clock..." |
+  | cold `?site=SRER`, console errors at 1440 and 390 px | 0 | 0 |
+
+- `BOOT_PORT=7723 bash ci/local.sh` passed.
+- Not verified: WebKit and Firefox (Chromium only), a real phone, the deployed
+  app, and a real slow load (the check calls `smtLoadStart()` with no load
+  behind it).
+- Left: the `check` run on the pull request, the lead's review and merge, and
+  the `live` workflow after the merge.
+
 ## 2026-12-06 04:21 MST (2026-12-06 11:21 UTC) - [Claude] focus moves to the hero band after a load that opened a site, on `fix/focus-after-load`; draft pull request, not merged
 
 - Scope: branch `fix/focus-after-load` from `master` `75ab1ee`. Changed:
