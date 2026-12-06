@@ -1,7 +1,8 @@
 #!/usr/bin/env Rscript
 
 # Static checks of how the app says a site is ready, and of the picker map's
-# redraw. They read server.R and www/app.js; nothing is sourced or started.
+# redraw. They read server.R, ui.R and the www/ files; nothing is sourced or
+# started (the last check renders one control from ui.R's own call).
 # Run from the repository root: Rscript --vanilla scripts/test_ui_contracts.R
 
 args <- commandArgs(trailingOnly = FALSE)
@@ -253,5 +254,45 @@ nbsp_calls <- unlist(lapply(server_exprs, calls_where, function(e) identical(fn_
 check(length(nbsp_calls) == 5L &&
         !any(grepl("why_row|reason", vapply(nbsp_calls, function(e) paste(deparse(e), collapse = " "), ""))),
       "server.R: climate_nbsp() is called at the five render lines and never on the \"Why this driver\" text")
+
+# ---- "All species" is in the clock's species list (2026-12-06) ---------------
+# The clock opens on the most-monitored species, and "All species" (value "",
+# which server.R reads as all species) is the way back to the pooled view the
+# tab's caption describes. Built by selectInput(), the control left that entry
+# out of its list (selectize shows an empty-value choice only as the
+# placeholder unless allowEmptyOption is on), so a pointer or a tap could not
+# pick it and only Backspace sent "". This renders the control as ui.R builds
+# it and reads its selectize settings and first choice, then reads the
+# server's refill on each site load, which must keep "All species" = "" first
+# and send no new settings. It fails on master 5e4d0b3; the browser
+# measurement is in docs/BUILD-TEST-HANDOFF.md (2026-12-06).
+suppressPackageStartupMessages({ library(shiny); library(bsicons) })
+ui_exprs <- parse(file.path(root, "ui.R"), keep.source = FALSE)
+clock_ui <- unlist(lapply(ui_exprs, calls_where, function(e) {
+  length(e) >= 2L && identical(e[[2]], "clockSp")
+}), recursive = FALSE)
+clock_html <- if (length(clock_ui) == 1L) paste(as.character(eval(clock_ui[[1]], globalenv())), collapse = "") else ""
+clock_cfg <- regmatches(clock_html, regexpr('<script type="application/json" data-for="clockSp"[^>]*>[^<]*</script>',
+                                            clock_html))
+clock_opts <- if (length(clock_cfg) == 1L)
+  jsonlite::fromJSON(sub("^<script[^>]*>(.*)</script>$", "\\1", clock_cfg)) else list()
+clock_first <- regmatches(clock_html, regexpr("<option[^>]*>[^<]*</option>", clock_html))
+refill <- unlist(lapply(server_exprs, calls_where, function(e) {
+  length(e) >= 3L && fn_of(e) %in% c("updateSelectInput", "updateSelectizeInput") &&
+    identical(e[[3]], "clockSp")
+}), recursive = FALSE)
+refill_ok <- length(refill) == 1L && {
+  ch <- refill[[1]]$choices
+  is.call(ch) && identical(fn_of(ch), "c") && length(ch) >= 3L &&
+    identical(names(ch)[2], "All species") && identical(ch[[2]], "") &&
+    is.null(refill[[1]]$options) && !isTRUE(refill[[1]]$server)
+}
+check(length(clock_cfg) == 1L && !grepl("data-nonempty", clock_cfg, fixed = TRUE) &&
+        isTRUE(clock_opts$allowEmptyOption) && identical(clock_opts$placeholder, "All species") &&
+        identical(clock_first, '<option value="" selected>All species</option>') && refill_ok,
+      sprintf(paste("ui.R: the clock's species picker lists \"All species\" (value \"\") and shows the words",
+                    "on the empty field (settings %s), and server.R's refill keeps it first (%s)"),
+              if (length(clock_cfg)) sub("^<script[^>]*>(.*)</script>$", "\\1", clock_cfg) else "none",
+              if (refill_ok) "yes" else "no"))
 
 cat(sprintf("\nAll %d UI contract checks passed.\n", passed))

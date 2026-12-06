@@ -187,8 +187,14 @@ ui <- bslib::page_fillable(
                p(class="caveat", bs_icon("exclamation-triangle"), " This view pools plant-year opportunities to show the typical season. Repeat visits collapse within a plant-year-week; years remain separate opportunities. Use the trend beside the clock to see year-to-year shifts."))),
           p("The typical seasonal cycle of every phenophase, pooled across years. Switch species to compare how different plants time their year.")),
           div(class = "sizelab-controls",
-            selectInput("clockSp", tagList(bs_icon("flower2"), " Species"),
-                        choices = c("All species" = ""), selected = "", width = "300px"))),
+            # allowEmptyOption lists "All species" (value "", read by server.R as
+            # all species) so a person can pick it after a species; without it
+            # selectize kept the entry out of the list and only Backspace sent "".
+            # The placeholder keeps the words on the field after Backspace
+            # (scripts/test_ui_contracts.R).
+            selectizeInput("clockSp", tagList(bs_icon("flower2"), " Species"),
+                           choices = c("All species" = ""), selected = "", width = "300px",
+                           options = list(allowEmptyOption = TRUE, placeholder = "All species")))),
         layout_columns(col_widths = c(7, 5),
           card(full_screen = TRUE,
             card_head("clock-history", "Phenophase clock (share of scored plant-years 'yes')",
