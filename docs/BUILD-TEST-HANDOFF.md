@@ -4,6 +4,67 @@ This is the durable cross-session record for the application, its scientific
 contract, generated data, release state, and publication evidence. Read it before
 work and re-read the latest entry immediately before appending or revising it.
 
+## 2026-12-06 11:41 MST (2026-12-06 18:41 UTC) - [Claude] climate layer 2026-12-4, `climate_nbsp()` on the driver card, and the CI template's setter scan and phone session, on `layer/2026-12-4`; draft pull request, not merged
+
+- Scope: branch `layer/2026-12-4` from `master` `dbae53d`. Changed:
+  `R/climate.R`, `data/driver_priors.csv` and `scripts/test_climate.R`,
+  copied byte for byte from the 2026-12-4 release (md5 `e30e92d5...`,
+  `97cccfda...`, `14b198e3...`; `data/climate.rds` stays `7996ccc3...`);
+  `server.R` (five calls); `scripts/test_ui_contracts.R` (three checks);
+  `manifest.json` (three checksums); and from the suite CI template at
+  TG-Data-Apps `990deec`: `.github/workflows/check.yml` (one step name),
+  `ci/README.md`, `ci/local.sh`, `ci/parse.R`, the new `ci/phone.mjs`,
+  `ci/setter-priority.R` and `ci/setter-priority.allow` (empty), and the phone
+  lines in `ci/app.conf`. No bundle, index, feed or package record changed.
+  Nothing is merged and nothing is live.
+- The layer is wording only: no card line, tier or number changes in this app
+  (the release notes, section 0.6). `scripts/test_climate.R` passes 90 checks,
+  6 skipped, and `climate_ci_check("data", "terrestrial", "greenup_doy")`
+  passes on table 2026-12-4. No version pin here needed a change.
+  `scripts/verify_bundle.R` keeps its exact manifest file list; the layer adds
+  no file, and it passed unchanged ("46 bundles, indexes, demo, and exact
+  manifest").
+- `climate_nbsp()` puts a no-break space beside the "=" in "r = " and "p = "
+  and before a degrees C value. Wrapped in `server.R`: the card's setting,
+  driver and caveat lines (308 to 310), the "in context" sentence in the driver
+  modal (366) and the modal's setting line (385). Not the "Why this driver"
+  line (386). The app prints no r or p of its own outside the card, so nothing
+  else is wrapped, and nothing that is downloaded changes.
+- Checks: `scripts/test_ui_contracts.R` has 12 checks (was 9): the four `ln$`
+  lines pass through `climate_nbsp()`, so does the "in context" sentence, and
+  `climate_nbsp()` is called five times and never on the "Why this driver"
+  text. All three fail on `dbae53d` ("0 of 4"; the new script run beside
+  master's `server.R`). Dropping the call from the caveat line, wrapping the
+  why line, or unwrapping the context sentence each fails one of them.
+- Measured on this Mac, R 4.5.2, shiny 1.14.0, Playwright 1.62.1 Chromium,
+  `PHE_LIVE=0`, no NEON token, a `git archive` of `dbae53d` against the
+  branch. For each line on screen in the card and in the open modal that holds
+  "r =", "p =" or a degrees C value: a DOM Range from the letter (or the
+  number) to the end of the value, and the count of line boxes
+  `Range.getClientRects()` returns.
+
+  | | `dbae53d` | branch |
+  | --- | --- | --- |
+  | NOGP at 375 px, statistics that broke from their value | 2 of 5 (the caveat's "r = ±0.76.", the context's "0.5 °C") | 0 of 5 |
+  | WOOD at 375 px | 2 of 4 ("r = −0.85", "6.5 °C") | 0 of 4 |
+  | NOGP and WOOD at 1440 px | 0 of 9 | 0 of 9 |
+  | the 29 sites whose card prints an r and a p, at 375 px | 20 of 151, on 20 lines at 17 sites | 0 of 151 |
+  | statistics holding U+00A0 | 0 | all |
+  | console errors | 0 | 0 |
+
+- CI template: `ci/parse.R` runs `ci/setter-priority.R`: "setters ok: 24
+  observers in 9 R files". The 15 shared files equal the template byte for
+  byte; `ci/setter-priority.allow` stays empty.
+- `BOOT_PORT=7731 bash ci/local.sh` passed in 9 min 2 s, with "phone ok:
+  ?site=SRER, then HARV through the picker, at 390 px; the band named HARV
+  1639 ms after Explore; no update refused". `NODE_PATH=/nonexistent
+  BOOT_PORT=7733 bash ci/local.sh` passed in 8 min 59 s with the one line
+  "phone check skipped: Playwright cannot be imported".
+- Not verified: WebKit and Firefox, a real phone, the deployed app. The stale
+  branch `automation/plant-phenology-data-refresh` was not touched.
+- Left: the `check` run on the pull request, the lead's review and merge, and
+  the `live` workflow after the merge.
+
 ## 2026-12-06 10:26 MST (2026-12-06 17:26 UTC) - [Claude] the overlay's 5 s lift is stored in `smtSafetyTimer`, on `fix/overlay-timer`; draft pull request, not merged
 
 - Scope: branch `fix/overlay-timer` from `master` `75086d6`. Changed:
