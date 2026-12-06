@@ -9,9 +9,10 @@
 function animateCount(el) {
   if (el.dataset.animated === "1") return;
   el.dataset.animated = "1";
-  // A freshly-rendered hero counter means a site just finished loading — the
-  // most reliable signal to dismiss the loading overlay.
-  if (typeof smtLoadDone === "function") smtLoadDone();
+  // The counter only counts. It used to dismiss the loading overlay as soon as
+  // it rendered, but it renders partway through the flush that also carries the
+  // server's switch to Overview, so a tab chosen then was switched back. Only
+  // the server's loadDone, sent after that flush, says ready.
   const target = parseFloat(el.getAttribute("data-target")) || 0;
   const suffix = el.dataset.suffix || "";
   const isFloat = !Number.isInteger(target);
@@ -133,6 +134,15 @@ document.addEventListener("DOMContentLoaded", function () {
         } catch (e) {}
       });
       if (shown) { try { window.dispatchEvent(new Event("resize")); } catch (e) {} }
+      // Leaflet holds back a render that reached the picker while it was hidden
+      // (a ?site= load hides the splash) and draws it only when the widget's
+      // own resize() runs; invalidateSize() and a window resize do not call it.
+      // Without this, "change site" showed zoom buttons and no map.
+      try {
+        var el = document.getElementById("nationalMap"),
+            w = el && window.HTMLWidgets && HTMLWidgets.find("#nationalMap");
+        if (w && w.resize && el.clientWidth > 0) w.resize(el.clientWidth, el.clientHeight);
+      } catch (e) {}
     };
     requestAnimationFrame(kick);
     [80, 250, 500, 900].forEach(function (t) { setTimeout(kick, t); });

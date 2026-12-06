@@ -4,6 +4,64 @@ This is the durable cross-session record for the application, its scientific
 contract, generated data, release state, and publication evidence. Read it before
 work and re-read the latest entry immediately before appending or revising it.
 
+## 2026-12-05 23:49 MST (2026-12-06 06:49 UTC) - [Claude] a tab chosen at ready stays chosen, and the picker draws after a `?site=` load, on `fix/ready-after-flush`; draft pull request, not merged
+
+- Scope: branch `fix/ready-after-flush` from `master` `c57ad2a`. Changed:
+  `server.R` (the end of `ingest()`), `www/app.js` (`animateCount()` and the
+  `kickMaps` handler), `manifest.json` (two checksums), `ci/test.sh`, and two
+  new scripts. No bundle, index, feed or package record changed. Nothing is
+  merged and nothing is live.
+- The defect: `ingest()` sent `countUp` and `loadDone` at once, while
+  `nav_select("tabs", "overview")` waits for the end of the flush, so a tab
+  chosen when the overlay lifted was switched back when the flush landed. The
+  hero count-up also hid the overlay itself, partway through that flush. Both
+  messages now go from `session$onFlushed(..., once = TRUE)` and
+  `animateCount()` only counts (the Plant Diversity pull request 39 fix).
+  Refused loads still send `loadDone` at once; they switch no tab. The overlay
+  now lifts about 0.4 s later than before (SRER cold: 1.2 to 1.9 s on `master`,
+  1.6 to 2.2 s here), once the hero has drawn.
+- After a `?site=` load, "change site" showed the picker with zoom buttons
+  only (0 layers, 0 tiles): Leaflet holds back a render that arrives while the
+  map is hidden until the widget's own `resize()` runs, and `invalidateSize()`
+  does not call it. `kickMaps` now calls it for `nationalMap` once the map has
+  a width.
+- Checks: `scripts/test_ui_contracts.R` (4 checks, run by `ci/test.sh`) fails
+  when a block that calls `nav_select("tabs", ...)` sends `countUp` or
+  `loadDone` outside `session$onFlushed()`, when `countUp` is sent at once
+  anywhere, when anything but the `loadDone` handler calls `smtLoadDone()`, and
+  when `kickMaps` stops resizing the picker; all four fail on `master`.
+  `scripts/check_tab_after_load.mjs` is the browser check (exit 0 kept, 1
+  switched back, 2 could not run): on `master` 5 of 5 sites switched back
+  (exit 1), on this branch 5 of 5 kept (exit 0).
+- Measured on macOS arm64, R 4.5.2, headless Chromium 151, `git archive` of
+  `master` and of this branch, NEON requests blocked (none made). Cold: SRER,
+  HARV and KONZ, 3 runs each, a tab clicked the moment the ready message ran
+  and checked 2 s later. In session: change site, then the next site's popup
+  Explore, 3 times.
+
+  | | `master` | branch |
+  | --- | --- | --- |
+  | cold, tab kept at ready (1440 px) | 0 of 9 | 9 of 9 |
+  | in session, tab kept at ready (1440 px) | 0 of 3 | 3 of 3 |
+  | the same at 390 px, cold and in session | not run | 9 of 9, 3 of 3 |
+  | ready before the hero named the site | 12 of 12 | 0 of 12 |
+  | picker drawn after `?site=` load and change site | 0 of 3 | 3 of 3 (50 layers, 15 tiles) |
+
+  On `master` the in-session runs had to start from the bare URL, because the
+  picker was blank after the deep link. Count-ups reached their targets, the
+  address kept `?site=`, the overlay was hidden and `ddl-app-ready`
+  (`plant-phenology-v1`) was set in every run; no console error at 1440 or
+  390 px. The app does not move focus on load, on `master` or here.
+- The probe's popup step matched the site code as a whole word, and this
+  popup's text runs the code into the state ("SRERArizona"), so the first
+  in-session runs could not find the Explore button on either tree. They were
+  repeated on both trees with a plain match; the app was not at fault.
+- `neon-app-revision` (md5 of `manifest.json`) is now
+  `483bb71499a857678f6ba654cd0ddf8c`.
+- `BOOT_PORT=7434 bash ci/local.sh` passed.
+- Left: the `check` run on the pull request, the lead's review and merge, and
+  the `live` workflow after the merge.
+
 ## 2026-12-05 20:56 MST (2026-12-06 03:56 UTC) - [Claude] shared climate layer 2026-12-3 on `drivers/2026-12-3`; draft pull request, not merged
 
 - Scope: branch `drivers/2026-12-3`, cut from `master` `b99047a`. The suite's
