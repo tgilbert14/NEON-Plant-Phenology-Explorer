@@ -89,7 +89,9 @@ function smtLoadDone() {
 // the splash and the map popup keeps their focus and their place on the page.
 // The band takes focus without scrolling; only when its top is off screen (a
 // picker load leaves the page where the map was) does the page go to the top,
-// where the band sits under the top bar and the plant picker.
+// where the band sits under the top bar and the plant picker. A scroll still
+// running at that moment (a fling, or a smooth scroll) is stopped first, so a
+// band that was on screen when it took focus stays on screen.
 function smtFocusHeroBand() {
   var band = document.querySelector("#heroStats .hero-band");
   if (!band) return false;
@@ -98,6 +100,7 @@ function smtFocusHeroBand() {
     document.contains(a) && a.getClientRects().length > 0 &&
     !(a.closest && (a.closest("#splash") || a.closest(".leaflet-popup")));
   if (inUse) return true;
+  try { window.scrollTo({ top: window.scrollY, left: window.scrollX, behavior: "instant" }); } catch (err) {}
   var top = band.getBoundingClientRect().top;
   band.setAttribute("tabindex", "-1");
   try { band.focus({ preventScroll: true }); } catch (err) { band.focus(); }
