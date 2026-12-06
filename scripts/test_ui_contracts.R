@@ -90,10 +90,10 @@ done_handler <- regmatches(js_nc, regexpr(
 # Mosquito's hero-band focus with Water Chemistry's guard. The server marks the
 # load that opened a site with loadDone list(ok = TRUE), sent from
 # session$onFlushed() after the flush that renders the hero; every refused load
-# sends list(), so it moves no focus. On ok the browser focuses
-# #heroStats .hero-band (tabindex -1) without scrolling while the band's top is
-# on screen, unless the person is already on a visible control outside the
-# splash and the map popup. The browser measurement is in
+# sends list(), so it moves no focus. On ok the browser stops any scroll still
+# running and focuses #heroStats .hero-band (tabindex -1) without scrolling
+# while the band's top is on screen, unless the person is already on a visible
+# control outside the splash and the map popup. The browser measurement is in
 # docs/BUILD-TEST-HANDOFF.md (2026-12-06).
 done_payloads <- function(e, flushed = FALSE) {
   if (!is.call(e)) return(NULL)
@@ -123,15 +123,19 @@ at <- function(s, x) regexpr(x, s, fixed = TRUE)[[1]]
 guard_terms <- c("a !== document.body", "a !== document.documentElement", "a !== band",
                  "document.contains(a)", "a.getClientRects().length > 0",
                  'a.closest("#splash")', 'a.closest(".leaflet-popup")')
+stop_scroll <- 'window.scrollTo({ top: window.scrollY, left: window.scrollX, behavior: "instant" });'
 check(length(focus_fn) == 1L &&
         at(focus_fn, 'document.querySelector("#heroStats .hero-band")') > 0L &&
         all(vapply(guard_terms, function(x) at(focus_fn, x) > 0L, logical(1))) &&
         at(focus_fn, "if (inUse) return true;") > 0L &&
-        at(focus_fn, "if (inUse) return true;") < at(focus_fn, 'band.setAttribute("tabindex", "-1");') &&
+        at(focus_fn, stop_scroll) > 0L &&
+        at(focus_fn, "if (inUse) return true;") < at(focus_fn, stop_scroll) &&
+        at(focus_fn, stop_scroll) < at(focus_fn, "var top = band.getBoundingClientRect().top;") &&
+        at(focus_fn, "var top = band.getBoundingClientRect().top;") < at(focus_fn, 'band.setAttribute("tabindex", "-1");') &&
         at(focus_fn, 'band.setAttribute("tabindex", "-1");') < at(focus_fn, "band.focus({ preventScroll: true })") &&
         at(focus_fn, "if (top < 0 || top >= window.innerHeight) window.scrollTo(0, 0);") >
           at(focus_fn, "band.focus({ preventScroll: true })"),
-      "www/app.js: smtFocusHeroBand() leaves a person on a visible control outside the splash and the map popup, then focuses the band (tabindex -1) without scrolling while its top is on screen")
+      "www/app.js: smtFocusHeroBand() leaves a person on a visible control outside the splash and the map popup, then stops any running scroll and focuses the band (tabindex -1) without scrolling while its top is on screen")
 phe_css <- paste(readLines(file.path(root, "www", "phe.css"), warn = FALSE, encoding = "UTF-8"),
                  collapse = "\n")
 check(grepl("#heroStats .hero-band:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }",
