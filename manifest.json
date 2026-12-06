@@ -3153,7 +3153,7 @@
       "checksum": "7996ccc3a5c60d351502d88b960cac1c"
     },
     "data/driver_priors.csv": {
-      "checksum": "1d82047d27a7f57f1f1b57ea79518138"
+      "checksum": "97cccfda3e046e6c99cd35c8a3fa8a16"
     },
     "data/national_onsets.rds": {
       "checksum": "d876c85e4a570f714db667ef8eee5703"
@@ -3306,7 +3306,7 @@
       "checksum": "fd5c3a3e88d2c4284fabd5e71ec7f692"
     },
     "R/climate.R": {
-      "checksum": "bb8fc3a7c76767fb7a75c3b961291e2b"
+      "checksum": "e30e92d58be7e82d2385a4f0835c29c4"
     },
     "R/codebook.R": {
       "checksum": "ed4a0f7c50134fcc40ec0ac7ab03c88b"
@@ -3324,7 +3324,7 @@
       "checksum": "f3f11fc4bf3c646dbf32687315d0c153"
     },
     "server.R": {
-      "checksum": "221af05c1e7ae7b8bd22839358c8c661"
+      "checksum": "d01613bd76e702cc1d194c0565b102ae"
     },
     "ui.R": {
       "checksum": "cce855704e93d2485cb6067d99e0a38f"
