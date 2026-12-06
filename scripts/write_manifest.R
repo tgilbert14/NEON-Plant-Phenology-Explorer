@@ -37,6 +37,7 @@ app_files <- c(
   list.files("R", pattern = "\\.R$", full.names = TRUE),
   list.files("www", recursive = TRUE, full.names = TRUE),
   Sys.glob("data/*.rds"),
+  "data/driver_priors.csv",   # the stated driver table R/climate.R reads beside climate.rds
   list.files("data/sites", pattern = "\\.rds$", full.names = TRUE),
   list.files("data-sample", pattern = "\\.rds$", full.names = TRUE)
 )

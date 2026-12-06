@@ -4,6 +4,88 @@ This is the durable cross-session record for the application, its scientific
 contract, generated data, release state, and publication evidence. Read it before
 work and re-read the latest entry immediately before appending or revising it.
 
+## 2026-12-05 20:56 MST (2026-12-06 03:56 UTC) - [Claude] shared climate layer 2026-12-3 on `drivers/2026-12-3`; draft pull request, not merged
+
+- Scope: branch `drivers/2026-12-3`, cut from `master` `b99047a`. The suite's
+  climate layer moves from 2026-12-1 to 2026-12-3: `R/climate.R`,
+  `data/driver_priors.csv` and `scripts/test_climate.R` were copied byte for
+  byte from the release and each md5 checked (`bb8fc3a7`, `1d82047d`,
+  `bd4ad47a`); `data/climate.rds` was already the release file (`7996ccc3`).
+  Also changed: `server.R` (the detail view's short-record sentence and the
+  latitude chart's width), `ci/app.conf`, `ci/test.sh`,
+  `scripts/write_manifest.R`, `scripts/verify_bundle.R`, `manifest.json` (68
+  files) and two docs. No bundle, index, feed value or estimator changed.
+  Nothing is merged and nothing is live.
+- The layer now reads `data/driver_priors.csv` beside `data/climate.rds` and
+  hides the card when the table is missing or is the older copy inside the
+  weather file, so the table is now a published file. It joins `APP_FILES`, the
+  manifest writer's list and the exact manifest file set in `verify_bundle.R`.
+  Without that last one the gate stopped with "manifest file set differs:
+  missing=[] extra=[data/driver_priors.csv]", and so would every refresh, whose
+  validate step runs `write_manifest.R` and then `verify_bundle.R`. `ci/test.sh`
+  runs `climate_ci_check("data", "terrestrial", "greenup_doy")` after the
+  climate test; it checks the table's md5, the weather file, the settings, and
+  that the manifest lists the layer, the table and the weather file.
+- Cards, measured at all 46 sites from the committed feed with `master`'s
+  layer and with this one: no tier, setting or driver line changes, and all 46
+  cards equal the release's pinned answers. 42 caveat lines change wording
+  only:
+  - 25 no-clear-link lines add "yet" and the r a record this short would need.
+    HARV: "No clear link yet in these 8 years, 2016 to 2024: r = −0.39, p =
+    0.36. A record this short can only show one beyond about r = ±0.68.";
+  - 13 short records drop "Six are needed before a direction is stated." and
+    read "n of 6 years so far." (BARR, DSNY, MOAB, RMNP, SJER, SOAP, TEAK) or
+    "0 usable years so far." (DCFS, KONA, ONAQ, STEI, STER, YELL);
+  - DELA, TREE, UNDE and WOOD read "Suggestive, not settled: p = ..." (a colon
+    where a full stop was).
+  Tiers stay 25 no clear link, 4 suggestive, 13 too few years, 4 with no
+  stated driver. The live app (revision `3b516399`, `master`'s manifest) was
+  read at HARV, NIWO, SOAP and DELA and prints `master`'s lines exactly.
+- The detail view's own sentence under six years now reads as the card does,
+  "3 of 6 years so far." at SOAP ("year-pairs" only where the driver is
+  lagged; no green-up driver is). It read "3 usable year-pairs so far. Six are
+  needed before a direction or a correlation is shown.", "year-pairs" at every
+  site.
+- The latitude chart (`output$gradientPlot`) read its width straight from
+  `session$clientData` to wrap its notes, so every pixel of width change redrew
+  it and swapped it for the spinner. It now reads `chart_width("gradientPlot")`,
+  the steadied width from the Small Mammal Tracker (PR 111): taken once,
+  replaced only on a change of 24 px or more, kept while the chart is hidden.
+  No other raw width read is left. Measured in headless Chromium at HARV on
+  Across sites, 1440 and 390 px, counting the chart's redraws: on `master`, 1
+  on first show, 6 more after six 17 px width changes, 1 after a real resize;
+  on this branch, 1 on first show, none after the six small changes, 1 after a
+  real resize.
+- Refresh: `refresh-data.yml` builds the candidate in the checkout and nothing
+  in it deletes from `data/`; it regenerates the manifest (which now lists the
+  table) and runs `verify_bundle.R` before packing `data/`, `data-sample/` and
+  `manifest.json` whole; the publisher wipes both folders and unpacks that
+  tarball. So `data/climate.rds` and `data/driver_priors.csv` survive a
+  refresh, and the candidate's manifest carries both checksums.
+- Commands and results (macOS, R 4.5.2, Node 24, Playwright 1.62 with
+  Chromium):
+  - `BOOT_PORT=7412 bash ci/local.sh` passed on the final tree in 8 min 22 s:
+    27 bundle-identity fixtures, 83 helper tests, 86 climate checks (5 skipped,
+    as in every app copy), the climate release check, `data/` and
+    `data-sample/` equal a rebuild, `verify_bundle.R` passed with 0 oracle
+    mismatches, boot, 68 manifest files;
+  - the app on port 7412 with no NEON token and live fetch off, headless
+    Chromium at 1440 and 390 px, HARV, SRER, NIWO and PUUM: the card and its
+    detail view show the lines above (SRER's card is unchanged: no stated
+    driver, "Waiting for a separate summer green-up date to set against the
+    monsoon onset date."); PUUM has no bundle, so the app stays on its cover
+    and shows no card. No console error, no zero-width widget, and every
+    output drew once on the way to the Onset Lab. SOAP and DELA were read the
+    same way at 1440 px. Screenshots are in
+    `neon-polish-2026-12/shots/drivers-v3/phenology/`.
+- Not verified: `check` on the pull request (the package comparison runs only
+  in CI), the deployed app after a merge, Safari, a real phone. The README
+  images were not retaken; they show SRER, whose card did not change.
+- Next action: the lead reviews the draft pull request. After a merge, `check`
+  and `live` on the merge commit; the live revision moves and HARV reads "No
+  clear link yet in these 8 years". Leave `automation/plant-phenology-data-refresh`
+  alone.
+
 ## 2026-12-05 12:10 MST (2026-12-05 19:10 UTC) - [Claude] December review items built on `method/2026-12-review-items`; draft pull request, not merged
 
 - Scope: branch `method/2026-12-review-items`, cut from `master` `5932262` and

@@ -23,6 +23,24 @@ server <- function(input, output, session) {
 
   rv <- reactiveValues(obs=NULL, inds=NULL, ind_summary=NULL, trend=NULL, la_trend=NULL, label=NULL, site=NULL, ind=NULL, ctx=NULL, is_demo=FALSE, pendingSite=NULL)
 
+  # A chart's own width, steadied (the Small Mammal Tracker pattern). A chart
+  # that reads its width straight from session$clientData is redrawn on every
+  # pixel of change, and each redraw swaps the chart for the loading spinner; a
+  # scrollbar that comes and goes moves the width by about 17 px and makes the
+  # chart flash. So a width is taken once, and replaced only when it moves by
+  # 24 px or more; a hidden chart (width 0) keeps its last width.
+  chart_widths <- reactiveValues()
+  for (id in c("gradientPlot")) local({
+    key <- id; input_name <- paste0("output_", id, "_width")
+    observe({
+      x <- session$clientData[[input_name]]
+      if (is.null(x) || !is.finite(x) || x <= 0) return()
+      cur <- isolate(chart_widths[[key]])
+      if (is.null(cur) || abs(x - cur) >= 24) chart_widths[[key]] <- x
+    }, priority = 100)
+  })
+  chart_width <- function(id) chart_widths[[id]]
+
   # ---- green-up coverage badge (the desert biome-conditional honesty) ------
   # When < ~half of a site's plants ever resolve a green-up onset, the
   # median green-up is a thin, biased subsample (cacti, leafless evergreens and
@@ -369,7 +387,7 @@ server <- function(input, output, session) {
       if (!is.null(cp)) tagList(
         plotlyOutput("climScatter", height = "320px"),
         tags$p(class = "clim-note",
-          if (nrow(cp$m) < 6) sprintf("%d usable year-pairs so far. Six are needed before a direction or a correlation is shown.", nrow(cp$m))
+          if (nrow(cp$m) < 6) sprintf("%d of 6 %s so far.", nrow(cp$m), if (cp$L$lag == 0L) "years" else "year-pairs")
           else if (cp$L$lag == 1L) "Each point is one year, labelled with that year and set against the season the year before. The dashed line is a straight-line fit."
           else "Each point is one year, labelled with that year. A lower point is an earlier green-up. The dashed line is a straight-line fit."),
         context),
@@ -1504,7 +1522,7 @@ server <- function(input, output, session) {
     # wrap annotation text: wrap each note to the card's width here, so no line
     # is clipped on a phone. About 5.6 px per character at font size 10.5.
     wrap_notes <- function(notes) {
-      px <- suppressWarnings(as.numeric(session$clientData$output_gradientPlot_width %||% NA))
+      px <- suppressWarnings(as.numeric(chart_width("gradientPlot") %||% NA))
       wrap_at <- if (is.finite(px)) max(34L, as.integer(floor((px - 70) / 5.6))) else 110L
       unlist(lapply(notes, strwrap, width = wrap_at))
     }
