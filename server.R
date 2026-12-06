@@ -387,7 +387,7 @@ server <- function(input, output, session) {
       if (!is.null(cp)) tagList(
         plotlyOutput("climScatter", height = "320px"),
         tags$p(class = "clim-note",
-          if (nrow(cp$m) < 6) sprintf("%d usable year-pairs so far. Six are needed before a direction or a correlation is shown.", nrow(cp$m))
+          if (nrow(cp$m) < 6) sprintf("%d of 6 %s so far.", nrow(cp$m), if (cp$L$lag == 0L) "years" else "year-pairs")
           else if (cp$L$lag == 1L) "Each point is one year, labelled with that year and set against the season the year before. The dashed line is a straight-line fit."
           else "Each point is one year, labelled with that year. A lower point is an earlier green-up. The dashed line is a straight-line fit."),
         context),
