@@ -68,10 +68,14 @@ function smtLoadStart(label) {
   if (navigator.vibrate && tapped) { try { navigator.vibrate(12); } catch (e) {} }
   var note = document.querySelector(".load-note");
   if (note) { if (!note.dataset.base) note.dataset.base = note.textContent; note.textContent = note.dataset.base; }
+  // Safety net so it can never stick: a note at 90 s, then the lift 5 s later.
+  // Each step stores its timer in smtSafetyTimer, so smtLoadDone() and the next
+  // smtLoadStart() clear whichever step is pending and an earlier load's lift
+  // cannot close a later load's overlay (as in Small Mammal's smtLoadStart()).
   clearTimeout(smtSafetyTimer);
-  smtSafetyTimer = setTimeout(function () {  // safety net so it can never stick
+  smtSafetyTimer = setTimeout(function () {
     if (note) note.textContent = "This is taking longer than usual. If the site does not open, reload the page and pick it again.";
-    setTimeout(smtLoadDone, 5000);
+    smtSafetyTimer = setTimeout(smtLoadDone, 5000);
   }, 90000);
 }
 function smtLoadDone() {
