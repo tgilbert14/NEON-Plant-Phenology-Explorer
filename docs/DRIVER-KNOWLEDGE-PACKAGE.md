@@ -10,6 +10,24 @@
   nor the existing temperature -> green-up vote is authorized to change or vote in
   Driver from this package.
 
+## 2026-12-05 shared climate layer 2026-12-3 on `drivers/2026-12-3` (draft pull request, not merged)
+
+- Decision: `CONTEXT / NO DRIVER BYTE CHANGE` (`suite-platform`). The Onset Lab's
+  driver card takes the suite's 2026-12-3 layer and table; no feed value, bundle,
+  index or estimator changed, and nothing here authorizes a Driver change.
+- On the committed feed (`data/annual_signals.rds`, md5 `6a48d383`), all 46 cards
+  equal the release's pinned answers and no tier moves: 25 no clear link, 4
+  suggestive, 13 too few years, 4 with no stated driver. In all 143 link rows the
+  n, p, adjusted p and tier equal the 2026-12-1 layer's, and so does r wherever
+  there are 6 or more pairs; under 6 pairs the layer no longer stores an r (32
+  rows, none ever printed). Only wording changes: the no-clear-link line adds "yet"
+  and the r a record this short would need, a short record reads "n of 6 years so
+  far.", and a suggestive line reads "Suggestive, not settled: p = ...".
+- The layer now reads `data/driver_priors.csv` beside `data/climate.rds` and hides
+  the card when the table is missing or older, so the table is in the published
+  files and CI checks it (`climate_ci_check`). A refresh keeps both files: the
+  candidate is built in the checkout, packed whole and unpacked after the wipe.
+
 ## 2026-12-05 December review items built on `method/2026-12-review-items` (draft pull request, not merged)
 
 - Decision: `HOLD / NO DRIVER BYTE CHANGE` (`scientific-contract`,
