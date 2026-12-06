@@ -4,6 +4,86 @@ This is the durable cross-session record for the application, its scientific
 contract, generated data, release state, and publication evidence. Read it before
 work and re-read the latest entry immediately before appending or revising it.
 
+## 2026-12-06 04:21 MST (2026-12-06 11:21 UTC) - [Claude] focus moves to the hero band after a load that opened a site, on `fix/focus-after-load`; draft pull request, not merged
+
+- Scope: branch `fix/focus-after-load` from `master` `75ab1ee`. Changed:
+  `server.R` (the end of `ingest()`), `www/app.js` (two focus functions and
+  the `loadDone` handler), `www/phe.css` (two rules), `manifest.json` (three
+  checksums), `scripts/test_ui_contracts.R`. No bundle, index, feed or package
+  record changed. Nothing is merged and nothing is live. The lead's decision
+  on items 4 and 5 (option c): Mosquito's focus after a load with Water
+  Chemistry's guard, in this app, My Little Inverts and Small Mammal.
+- Before: the app moved no focus after a load. After a cold `?site=` load or a
+  picker switch, focus stayed on the page body, and a switch left the page
+  630 to 903 px down with the hero band out of view.
+- `server.R`: `ingest()`'s `loadDone`, sent from `session$onFlushed()`, now
+  carries `list(ok = TRUE)`. The three refused loads (no observations, an
+  empty code, a site that is not bundled) still send `list()`.
+- `www/app.js`: `smtFocusHeroBand()` and `smtFocusHeroOnNextRender()` from
+  Mosquito `aa0426a`, with the guard from Water Chemistry `0adbb69`
+  (`wcFocusBand`). The `loadDone` handler lifts the overlay, then on ok focuses
+  `#heroStats .hero-band` (`tabindex="-1"`) unless the person is on a visible
+  control outside the splash and the map popup. It focuses with
+  `preventScroll`; when the band's top is off screen the page goes to the top,
+  where the band sits under the top bar and the plant picker. A scroll still
+  running at ready is stopped first (an instant `scrollTo` to the current
+  position): in My Little Inverts, whose `html` has `scroll-behavior: smooth`,
+  a running scroll carried a band that took focus in view off screen. This app
+  has no smooth scrolling, so there the stop covers a fling or a scripted
+  smooth scroll. If the band is not in place at ready, focus waits for the
+  hero's next render (15 s limit).
+- `www/phe.css`: the app's ring (the skip link's and the QC flags': 2 px
+  `var(--green)`, offset 2 px) for keyboard focus; none for pointer focus.
+  `--green` #1f7a3f is 4.85:1 on the light page and 3.27:1 on the dark
+  #0f1c16 (computed).
+- Checks: `scripts/test_ui_contracts.R` (8 checks, was 4): one `loadDone`
+  carries `ok = TRUE`, from `session$onFlushed()`, and every other sends
+  `list()`; the handler focuses only on ok and nothing else calls
+  `smtFocusHeroBand()`; the focus keeps the guard, stops a running scroll, sets
+  `tabindex -1`, uses `preventScroll` and goes to the top only when the band is
+  off screen; the ring. The `smtLoadDone()` check reads the new handler. On
+  `master` the first new check fails ("server.R: one loadDone carries ok =
+  TRUE, ..."), and each of 13 mutants fails the matching check (ok on a refused
+  send or on none; no ok gate; no guard; no splash and popup in the guard; no
+  `preventScroll`; always to the top; no `tabindex`; no scroll stop; the stop
+  after the measure; no ring; an extra focus caller; an extra `smtLoadDone()`
+  caller).
+- Measured on macOS arm64, R 4.5.2, headless Chromium 151, `git archive` of
+  `master` and of `5d7fb10`, `PHE_LIVE=0`, no NEON token, every non-local
+  request refused. One session per width (cold `?site=SRER`, then picker
+  switches), and a second for the cold case with the help button focused
+  before ready.
+
+  | at 1440 and 390 px | `master` | branch |
+  | --- | --- | --- |
+  | cold `?site=SRER` | page body | band focused, ring shown, in view, scrollY 0 |
+  | switch by key (Enter on HARV's Explore) | page body, page 630 / 756 px down | band focused, ring shown, in view, scrollY 0 |
+  | switch by mouse (SRER's Explore) | page body, page 877 / 903 px down | band focused, no ring (pointer), in view, scrollY 0 |
+  | help button focused before ready, switch | help button, page 724 / 827 px down | help button, page 724 / 827 px down |
+  | help button focused before ready, cold | help button | help button |
+  | a smooth scroll from 0 to 700 px running at ready | page body, page at 700 px | band focused, in view, scrollY 0 |
+  | refused (`pickSite` ZZZZ, focus on body) | page body, `loadDone` `[]` | page body, `loadDone` `[]` |
+  | console errors | 0 | 0 |
+
+  The band's outline on keyboard focus is `solid 2px rgb(31, 122, 63) offset
+  2px`. Screenshots at 1440 and 390 px
+  show the whole ring; no ancestor clips it. `scripts/check_tab_after_load.mjs`
+  on `5d7fb10`: 5 of 5 sites keep the chosen tab (exit 0).
+
+- `neon-app-revision` (md5 of `manifest.json`) is now
+  `ef15020adbfde0b737ef0ea6bc1dd4f0` (was `483bb71499a857678f6ba654cd0ddf8c`).
+- `BOOT_PORT=7495 bash ci/local.sh` passed (UI contracts 8, bundle identity
+  27, helpers 83, climate 86 passed and 5 skipped, release verification,
+  boot, manifest 68 files).
+- Not verified: WebKit and Firefox (Chromium only), a screen reader's reading
+  of the focused band, a real phone, the deployed app, and the next-render
+  fallback (in every measured load the band was in place at ready).
+- Open, not changed here: the 90 s safety net's 5 s lift in `smtLoadStart()`
+  is a bare `setTimeout(smtLoadDone, 5000)`, so a late lift can close a later
+  load's overlay (Small Mammal stores it in `smtSafetyTimer`, PR 115).
+- Left: the `check` run on the pull request, the lead's review and merge, and
+  the `live` workflow after the merge.
+
 ## 2026-12-05 23:49 MST (2026-12-06 06:49 UTC) - [Claude] a tab chosen at ready stays chosen, and the picker draws after a `?site=` load, on `fix/ready-after-flush`; draft pull request, not merged
 
 - Scope: branch `fix/ready-after-flush` from `master` `c57ad2a`. Changed:
