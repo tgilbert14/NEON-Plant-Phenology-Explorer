@@ -66,7 +66,8 @@ work and re-read the latest entry immediately before appending or revising it.
   combobox's `aria-activedescendant` stays on the previous species and the
   plugin's live region keeps that name (3 of 3), because the plugin points only
   at entries with a non-empty `data-value`. Ground Beetle's merged compare
-  picker has the same gap. A scratch copy with a non-empty value ("(all)",
+  picker uses the same pattern under the same plugin, so it should have the
+  same gap (not measured there). A scratch copy with a non-empty value ("(all)",
   with `server.R` lines 450 and 861 reading it as all species) gave the entry
   `role="option"` and one id at 4 of 4 opens and named it in
   `aria-activedescendant` and the live region at 3 of 3. It is not on this
