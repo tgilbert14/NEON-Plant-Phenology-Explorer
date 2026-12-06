@@ -148,6 +148,16 @@ UNCERTAIN_DISCLOSE <- 0.10
 # falls back to the first bundled state/site otherwise.
 DEFAULT_SITE <- "SRER"
 
+# The Phenology Clock's "All species" entry, built in ui.R and refilled in
+# server.R. It has a value of its own: selectize leaves an entry whose value is
+# "" out of its list unless allowEmptyOption is on, and Shiny's
+# selectize-plugin-a11y.js neither labels nor announces such an entry.
+# Backspace still sends "", so clock_species() reads both as all species (NULL).
+CLOCK_ALL_SPECIES <- c("All species" = "(all)")
+clock_species <- function(x) {
+  if (length(x) != 1L || is.na(x) || x %in% c("", CLOCK_ALL_SPECIES)) NULL else x
+}
+
 # picker offers only the sites we actually bundled (honest UX)
 phe_state_choices <- function() {
   st <- sort(unique(site_table$state)); if (!length(st)) return(NULL)

@@ -255,44 +255,94 @@ check(length(nbsp_calls) == 5L &&
         !any(grepl("why_row|reason", vapply(nbsp_calls, function(e) paste(deparse(e), collapse = " "), ""))),
       "server.R: climate_nbsp() is called at the five render lines and never on the \"Why this driver\" text")
 
-# ---- "All species" is in the clock's species list (2026-12-06) ---------------
-# The clock opens on the most-monitored species, and "All species" (value "",
-# which server.R reads as all species) is the way back to the pooled view the
-# tab's caption describes. Built by selectInput(), the control left that entry
-# out of its list (selectize shows an empty-value choice only as the
-# placeholder unless allowEmptyOption is on), so a pointer or a tap could not
-# pick it and only Backspace sent "". This renders the control as ui.R builds
-# it and reads its selectize settings and first choice, then reads the
-# server's refill on each site load, which must keep "All species" = "" first
-# and send no new settings. It fails on master 5e4d0b3; the browser
-# measurement is in docs/BUILD-TEST-HANDOFF.md (2026-12-06).
+# ---- "All species" in the clock's species list (2026-12-06) ------------------
+# The clock opens on the most-monitored species, and "All species" is the way
+# back to the pooled view the tab's caption describes. On master 5e4d0b3 its
+# value was "": selectize left it out of the list, so only Backspace sent it.
+# Listed with allowEmptyOption, an entry whose value is "" is still neither
+# labelled nor announced by Shiny's selectize-plugin-a11y.js. So the entry has
+# a value of its own, CLOCK_ALL_SPECIES in global.R, which ui.R and server.R
+# both read, and clock_species() in global.R reads it and "" (Backspace) as all
+# species. This takes the two definitions from global.R, renders the control
+# from ui.R's own call, and reads the refill and every input$clockSp in
+# server.R. It fails on master 5e4d0b3; the browser measurement is in
+# docs/BUILD-TEST-HANDOFF.md (2026-12-06).
 suppressPackageStartupMessages({ library(shiny); library(bsicons) })
+str_lits <- function(e) {
+  if (is.character(e)) return(e)
+  if (!is.call(e)) return(character(0))
+  out <- character(0)
+  for (i in seq_along(e)) if (!identical(e[[i]], quote(expr = ))) out <- c(out, str_lits(e[[i]]))
+  out
+}
+attempt <- function(expr) tryCatch(isTRUE(expr), error = function(e) FALSE)
+global_exprs <- as.list(parse(file.path(root, "global.R"), keep.source = FALSE))
+clock_defs <- Filter(function(e) is.call(e) && identical(e[[1]], as.name("<-")) && is.name(e[[2]]) &&
+                       as.character(e[[2]]) %in% c("CLOCK_ALL_SPECIES", "clock_species"), global_exprs)
+clock_env <- new.env(parent = globalenv())
+for (e in clock_defs) try(eval(e, clock_env), silent = TRUE)
+all_sp <- clock_env$CLOCK_ALL_SPECIES
+const_ok <- length(clock_defs) == 2L &&
+  setequal(vapply(clock_defs, function(e) as.character(e[[2]]), ""), c("CLOCK_ALL_SPECIES", "clock_species")) &&
+  is.character(all_sp) && length(all_sp) == 1L && identical(names(all_sp), "All species") &&
+  !is.na(all_sp) && nzchar(all_sp)
 ui_exprs <- parse(file.path(root, "ui.R"), keep.source = FALSE)
+literal_ok <- const_ok &&
+  all(vapply(list(ui_exprs, server_exprs), function(x) {
+    "CLOCK_ALL_SPECIES" %in% unlist(lapply(x, all.names)) && !(unname(all_sp) %in% unlist(lapply(x, str_lits)))
+  }, logical(1)))
 clock_ui <- unlist(lapply(ui_exprs, calls_where, function(e) {
   length(e) >= 2L && identical(e[[2]], "clockSp")
 }), recursive = FALSE)
-clock_html <- if (length(clock_ui) == 1L) paste(as.character(eval(clock_ui[[1]], globalenv())), collapse = "") else ""
+clock_html <- if (const_ok && length(clock_ui) == 1L)
+  tryCatch(paste(as.character(eval(clock_ui[[1]], clock_env)), collapse = ""), error = function(e) "") else ""
 clock_cfg <- regmatches(clock_html, regexpr('<script type="application/json" data-for="clockSp"[^>]*>[^<]*</script>',
                                             clock_html))
 clock_opts <- if (length(clock_cfg) == 1L)
   jsonlite::fromJSON(sub("^<script[^>]*>(.*)</script>$", "\\1", clock_cfg)) else list()
 clock_first <- regmatches(clock_html, regexpr("<option[^>]*>[^<]*</option>", clock_html))
+build_ok <- const_ok && length(clock_cfg) == 1L && !grepl("data-nonempty", clock_cfg, fixed = TRUE) &&
+  is.null(clock_opts$allowEmptyOption) && identical(clock_opts$placeholder, names(all_sp)) &&
+  identical(clock_first, sprintf('<option value="%s" selected>%s</option>',
+                                 htmltools::htmlEscape(unname(all_sp), attribute = TRUE),
+                                 htmltools::htmlEscape(names(all_sp))))
 refill <- unlist(lapply(server_exprs, calls_where, function(e) {
   length(e) >= 3L && fn_of(e) %in% c("updateSelectInput", "updateSelectizeInput") &&
     identical(e[[3]], "clockSp")
 }), recursive = FALSE)
-refill_ok <- length(refill) == 1L && {
-  ch <- refill[[1]]$choices
+sel_def <- unlist(lapply(server_exprs, calls_where, function(e) {
+  identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("sel_sp"))
+}), recursive = FALSE)
+refill_ok <- length(refill) == 1L && length(sel_def) == 1L && attempt({
+  r <- refill[[1]]; ch <- r$choices
   is.call(ch) && identical(fn_of(ch), "c") && length(ch) >= 3L &&
-    identical(names(ch)[2], "All species") && identical(ch[[2]], "") &&
-    is.null(refill[[1]]$options) && !isTRUE(refill[[1]]$server)
+    identical(ch[[2]], as.name("CLOCK_ALL_SPECIES")) && (is.null(names(ch)) || !nzchar(names(ch)[2])) &&
+    is.null(r$options) && !isTRUE(r$server) && identical(r$selected, as.name("sel_sp")) &&
+    "CLOCK_ALL_SPECIES" %in% all.names(sel_def[[1]][[3]]) && !("" %in% str_lits(sel_def[[1]][[3]]))
+})
+clock_reads <- function(e, parent = "") {
+  if (!is.call(e)) return(NULL)
+  if (identical(e[[1]], as.name("$")) && identical(e[[2]], as.name("input")) &&
+      identical(e[[3]], as.name("clockSp"))) return(parent)
+  out <- NULL
+  for (i in seq_along(e)[-1L]) {
+    if (!identical(e[[i]], quote(expr = ))) out <- c(out, clock_reads(e[[i]], fn_of(e)))
+  }
+  out
 }
-check(length(clock_cfg) == 1L && !grepl("data-nonempty", clock_cfg, fixed = TRUE) &&
-        isTRUE(clock_opts$allowEmptyOption) && identical(clock_opts$placeholder, "All species") &&
-        identical(clock_first, '<option value="" selected>All species</option>') && refill_ok,
-      sprintf(paste("ui.R: the clock's species picker lists \"All species\" (value \"\") and shows the words",
-                    "on the empty field (settings %s), and server.R's refill keeps it first (%s)"),
+reads <- unlist(lapply(server_exprs, clock_reads))
+f <- clock_env$clock_species
+reader_ok <- const_ok && length(reads) >= 1L && all(reads == "clock_species") && is.function(f) &&
+  attempt(is.null(f("")) && is.null(f(unname(all_sp))) && is.null(f(all_sp)) && is.null(f(NULL)) &&
+            is.null(f(NA_character_)) && identical(f("Acer rubrum L."), "Acer rubrum L."))
+yn <- function(x) if (isTRUE(x)) "yes" else "no"
+check(const_ok && literal_ok && build_ok && refill_ok && reader_ok,
+      sprintf(paste("the clock's \"All species\" entry has one value, CLOCK_ALL_SPECIES in global.R (%s);",
+                    "ui.R builds it first (settings %s) and server.R's refill keeps it first, and every",
+                    "input$clockSp goes through clock_species(), which reads it and \"\" as all species",
+                    "[constant %s, no literal %s, build %s, refill %s, reader %s]"),
+              if (const_ok) sprintf('"%s"', unname(all_sp)) else "missing",
               if (length(clock_cfg)) sub("^<script[^>]*>(.*)</script>$", "\\1", clock_cfg) else "none",
-              if (refill_ok) "yes" else "no"))
+              yn(const_ok), yn(literal_ok), yn(build_ok), yn(refill_ok), yn(reader_ok)))
 
 cat(sprintf("\nAll %d UI contract checks passed.\n", passed))
