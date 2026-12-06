@@ -80,6 +80,53 @@ function smtLoadDone() {
   if (ov) ov.style.display = "none";
 }
 
+// ---- after a load that opened a site: focus on the hero band ---------------
+// from tgilbert14/NEON-Mosquito-Pulse@aa0426a www/app.js (smtFocusHeroBand,
+// smtFocusHeroOnNextRender), with the guard from
+// tgilbert14/NEON-WaterChemistry-Analyte-Viewer-App@0adbb69 app.R (wcFocusBand).
+// The loadDone handler calls this only when the server says {ok: true}, so a
+// refused load moves no focus. A person already on a visible control outside
+// the splash and the map popup keeps their focus and their place on the page.
+// The band takes focus without scrolling; only when its top is off screen (a
+// picker load leaves the page where the map was) does the page go to the top,
+// where the band sits under the top bar and the plant picker.
+function smtFocusHeroBand() {
+  var band = document.querySelector("#heroStats .hero-band");
+  if (!band) return false;
+  var a = document.activeElement;
+  var inUse = !!a && a !== document.body && a !== document.documentElement && a !== band &&
+    document.contains(a) && a.getClientRects().length > 0 &&
+    !(a.closest && (a.closest("#splash") || a.closest(".leaflet-popup")));
+  if (inUse) return true;
+  var top = band.getBoundingClientRect().top;
+  band.setAttribute("tabindex", "-1");
+  try { band.focus({ preventScroll: true }); } catch (err) { band.focus(); }
+  if (top < 0 || top >= window.innerHeight) window.scrollTo(0, 0);
+  return true;
+}
+// The server sends loadDone after the flush that renders the hero, so the band
+// is normally in place; if it is not, the focus waits for the hero's next render.
+var smtHeroFocusOff = null;
+function smtFocusHeroOnNextRender() {
+  if (!window.jQuery) return;
+  if (smtHeroFocusOff) smtHeroFocusOff();
+  var expiry = null;
+  var handler = function (e) {
+    if (e.name !== "heroStats") return;
+    smtHeroFocusOff();
+    // shiny:value fires before the new HTML is in the DOM; wait one frame
+    setTimeout(smtFocusHeroBand, 0);
+  };
+  smtHeroFocusOff = function () {
+    jQuery(document).off("shiny:value", handler);
+    clearTimeout(expiry);
+    smtHeroFocusOff = null;
+  };
+  jQuery(document).on("shiny:value", handler);
+  // one-shot: if the hero never re-renders for this load, stop listening
+  expiry = setTimeout(function () { if (smtHeroFocusOff) smtHeroFocusOff(); }, 15000);
+}
+
 // ---- dismiss any open info popover (click-outside + Esc) ------------------
 function smtClosePopovers() {
   document.querySelectorAll(".popover").forEach(function (pop) {
@@ -109,7 +156,15 @@ document.addEventListener("keydown", function (e) { if (e.key === "Escape") smtC
 document.addEventListener("DOMContentLoaded", function () {
   if (!window.Shiny) return;
   Shiny.addCustomMessageHandler("countUp", function (_msg) { setTimeout(runCounters, 60); });
-  Shiny.addCustomMessageHandler("loadDone", function (_msg) { smtLoadDone(); });
+  // Ready: lift the overlay. After a load that opened a site ({ok: true}),
+  // focus moves to the hero band; a refused load sends no ok and moves none.
+  Shiny.addCustomMessageHandler("loadDone", function (msg) {
+    smtLoadDone();
+    if (msg && msg.ok) {
+      if (smtHeroFocusOff) smtHeroFocusOff();
+      if (!smtFocusHeroBand()) smtFocusHeroOnNextRender();
+    }
+  });
   // server-triggered overlay (e.g. a click on the national picker map / search)
   Shiny.addCustomMessageHandler("smtLoadStart", function (msg) { smtLoadStart(msg && msg.label); });
   // current site code, used to stamp export filenames (pincards.js)
