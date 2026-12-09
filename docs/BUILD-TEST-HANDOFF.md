@@ -4,6 +4,10 @@ This is the durable cross-session record for the application, its scientific
 contract, generated data, release state, and publication evidence. Read it before
 work and re-read the latest entry immediately before appending or revising it.
 
+## 2026-12-09 13:38 MST (2026-12-09 20:38 UTC) - [Claude] Focus goes back to the control that opened a dialog, on `a11y/dialog-focus`; draft pull request, not merged
+
+- `www/dialog-focus.js` is the suite's shared dialog focus block, version 4, copied unedited (md5 `8f62d373fa194fc91c31a124a2ef33ed`), loaded on every page from `ui.R` `tags$head` right after `pincards.js` through `asset_url()`; `scripts/check_cover.mjs` pins its SHA-256 and the `ui.R` line. `ci/phone.mjs` (template version 2, md5 `e36cabf38645d40ddc859727a9320336`) and `ci/README.md` (md5 `c436f91815cd881c7283105026b12142`) are the suite template's, and `DIALOG_OPENERS` in `ci/app.conf` names `#help`, `.hero-gu-note>.sampling-link` and `onset@#climDetail` for its dialog focus check.
+
 ## 2026-12-06 15:00 MST (2026-12-06 22:00 UTC) - [Claude] "All species" has a value of its own in the Phenology Clock's species list, on `fix/clock-all-species`; draft pull request, not merged
 
 - Scope: branch `fix/clock-all-species` from `master` `5e4d0b3` (the merge of

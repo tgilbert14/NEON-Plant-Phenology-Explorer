@@ -4,7 +4,7 @@ import fs from "node:fs";
 // and every message the server sends must have a handler. Handlers can live in
 // the www/ scripts or inline in R sources (tags$script strings), so scan both;
 // app.R is included when present (single-file apps).
-const files = ["www/app.js", "www/pincards.js", "app.R", "ui.R", "server.R", "global.R"]
+const files = ["www/app.js", "www/pincards.js", "www/dialog-focus.js", "app.R", "ui.R", "server.R", "global.R"]
   .filter((file) => fs.existsSync(file));
 const handlerPattern = /Shiny\.addCustomMessageHandler\(\s*["']([^"']+)["']\s*,\s*function\s*\(([^)]*)\)/g;
 const sendPattern = /sendCustomMessage\(\s*(?:type\s*=\s*)?["']([^"']+)["']/g;
