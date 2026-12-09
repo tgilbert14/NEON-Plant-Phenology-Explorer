@@ -147,4 +147,16 @@ for (const [file, expectedHash] of sourceHashes) {
   }
 }
 
+// The suite's dialog focus block (focus goes back to the control that opened a
+// dialog): the same bytes in every NEON app, loaded on every page.
+try {
+  const actualHash = sha256(readFileSync(resolve(root, "www/dialog-focus.js")));
+  if (actualHash !== "b3cc8aa43d7e659f67ca0075fbfc71106e222603d1c6e80e6de3fd309ab03484") {
+    fail(`www/dialog-focus.js bytes differ from the suite's shared copy: ${actualHash}`);
+  }
+} catch (error) {
+  fail(`www/dialog-focus.js is missing (the suite's dialog focus block): ${error.message}`);
+}
+requireText(/tags\$script\(src = asset_url\("dialog-focus\.js"\)\)/, "ui.R must load www/dialog-focus.js on every page", ui);
+
 if (!process.exitCode) console.log("OK: Pages and in-app Living Poster, accessibility, claim, and image contracts passed");
