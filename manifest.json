@@ -3306,7 +3306,7 @@
       "checksum": "1b52ca15a73536e71558f92aa73cf6a1"
     },
     "R/climate.R": {
-      "checksum": "e30e92d58be7e82d2385a4f0835c29c4"
+      "checksum": "846fe21e1f6d1747f0d8a24e6c3075b3"
     },
     "R/codebook.R": {
       "checksum": "ed4a0f7c50134fcc40ec0ac7ab03c88b"
@@ -3324,7 +3324,7 @@
       "checksum": "f3f11fc4bf3c646dbf32687315d0c153"
     },
     "server.R": {
-      "checksum": "9a128f124ae5fcb2b2c18d70d485d561"
+      "checksum": "d9b817e5821e6f67d1f62721bc934824"
     },
     "ui.R": {
       "checksum": "cbd9d2fcb2964049bbe3288df2296dfb"

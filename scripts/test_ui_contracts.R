@@ -345,4 +345,57 @@ check(const_ok && literal_ok && build_ok && refill_ok && reader_ok,
               if (length(clock_cfg)) sub("^<script[^>]*>(.*)</script>$", "\\1", clock_cfg) else "none",
               yn(const_ok), yn(literal_ok), yn(build_ok), yn(refill_ok), yn(reader_ok)))
 
+# ---- each "How this site was sampled" link has an id of its own (2026-12-15) --
+# The link opens its dialog from the server, and www/dialog-focus.js gives focus
+# back to the control that opened it. When the output holding the link redraws
+# while the dialog is open, the old link is gone and the block finds the new
+# copy by its id; with no id, focus fell to the page body on close. So
+# sampling_link() puts the id it is given on the link, sampling_line() passes
+# its own on, and every place that draws a link names a different id, none of
+# them an input or output id. This fails on master be69915, where no link has an
+# id; the browser proof is in docs/BUILD-TEST-HANDOFF.md (2026-12-15).
+fn_def <- function(name) {
+  d <- unlist(lapply(server_exprs, calls_where, function(e) {
+    identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name(name)) &&
+      is.call(e[[3]]) && identical(e[[3]][[1]], as.name("function"))
+  }), recursive = FALSE)
+  if (length(d) == 1L) d[[1]][[3]] else NULL
+}
+link_def <- fn_def("sampling_link")
+line_def <- fn_def("sampling_line")
+link_tag <- if (!is.null(link_def)) link_def[[3]] else NULL
+def_ok <- !is.null(link_def) && identical(names(link_def[[2]]), "id") && is.call(link_tag) &&
+  identical(link_tag[[1]], quote(tags$a)) && identical(link_tag[["id"]], as.name("id")) &&
+  !is.null(line_def) && "id" %in% names(line_def[[2]]) && attempt({
+    inner <- calls_where(line_def[[3]], function(e) identical(fn_of(e), "sampling_link"))
+    length(inner) == 1L && length(inner[[1]]) == 2L && identical(inner[[1]][[2]], as.name("id"))
+  })
+link_id <- function(e) {
+  a <- as.list(e)[-1L]
+  nm <- if (is.null(names(a))) rep("", length(a)) else names(a)
+  if ("id" %in% nm) return(a[[which(nm == "id")[1]]])
+  pos <- a[!nzchar(nm)]
+  k <- if (identical(fn_of(e), "sampling_link")) 1L else 2L
+  if (length(pos) >= k) pos[[k]] else NULL
+}
+link_uses <- unlist(lapply(server_exprs, calls_where, function(e) fn_of(e) %in% c("sampling_link", "sampling_line")),
+                    recursive = FALSE)
+use_ids <- lapply(link_uses, link_id)
+passed_on <- vapply(use_ids, function(x) identical(x, as.name("id")), logical(1))
+named <- vapply(use_ids, function(x) is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x), logical(1))
+id_vals <- unlist(use_ids[named])
+io_ids <- unique(c(str_lits(ui_exprs), unlist(lapply(server_exprs, function(x) {
+  vapply(calls_where(x, function(e) identical(e[[1]], as.name("$")) &&
+                       (identical(e[[2]], as.name("output")) || identical(e[[2]], as.name("input")))),
+         function(e) as.character(e[[3]]), "")
+}))))
+calls_ok <- sum(passed_on) == 1L && all(named | passed_on) && length(id_vals) == length(link_uses) - 1L &&
+  length(id_vals) >= 1L && !anyDuplicated(id_vals) && !any(id_vals %in% io_ids)
+check(def_ok && calls_ok,
+      sprintf(paste("server.R: sampling_link() sets the id it is given, sampling_line() passes its own on, and",
+                    "each of the %d places that draw a \"How this site was sampled\" link names its own id",
+                    "(%s) [helpers %s, places %s]"),
+              sum(!passed_on), if (length(id_vals)) paste(id_vals, collapse = ", ") else "none",
+              yn(def_ok), yn(calls_ok)))
+
 cat(sprintf("\nAll %d UI contract checks passed.\n", passed))
