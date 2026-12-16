@@ -4,6 +4,31 @@ This is the durable cross-session record for the application, its scientific
 contract, generated data, release state, and publication evidence. Read it before
 work and re-read the latest entry immediately before appending or revising it.
 
+## 2026-12-15 17:50 MST (2026-12-16 00:50 UTC) - [Claude] climate layer 2026-12-15, card statistics checked at 320, 375 and 390 px, and an id on each "How this site was sampled" link, on `fix/stat-line-breaks`; draft pull request, not merged
+
+- **Scope:** branch `fix/stat-line-breaks` from `master` `be69915`. `R/climate.R` (md5 `846fe21e1f6d1747f0d8a24e6c3075b3`) and `scripts/test_climate.R` (md5 `7d518b0a49ecb30d2ce8183a36164d7d`) are copied unedited from the 2026-12-15 layer: `climate_nbsp()` now also binds <, >, ≤ and ≥ and their HTML names beside r and p. The driver table stays 2026-12-4; no number or card line changes. The climate test passes 91 checks with 6 skipped. `server.R` gives each sampling link an id, `scripts/test_ui_contracts.R` gains check 14, and `node ci/manifest.mjs fix` moved the two checksums.
+- **Sampling links:** `sampling_link(id)` puts the id on the link and `sampling_line(txt, id)` passes it on. The five places: `samplingLinkHero` (the hero note), `samplingLinkOverview` (Overview insights), `samplingLinkClock`, `samplingLinkTrend` (both on the Phenology Clock tab) and `samplingLinkCross` (Across sites). `www/dialog-focus.js` finds a redrawn opener by its id, so with no id, focus fell to the page body when the link was redrawn while its dialog was open. Check 14 reads `server.R`: the helpers set and pass the id, and every place names its own id that no input or output uses. It fails on `master` (the new script beside a `git archive` of `be69915`) and on four one-line mutations of this branch (two places with one id, an id equal to an output id, one place with no id, the helper without `id = id`).
+- **Browser proof:** this Mac, R 4.5.2, Playwright 1.62.1 Chromium, 1440 px, `?site=SRER`, `PHE_LIVE=0`, no NEON token. For each link: focus it, Enter opens the dialog, redraw the output that holds the link while the dialog is open, Escape. The redraw is either a real one from the server (Trend: `trendMetric` to `leaf_active`; Across sites: `xsMetric` to `leaf_active`) or the output's own HTML handed back through `Shiny.shinyapp.receiveOutput()`, the path a server value takes. In every case the old link left the page.
+
+  | | `master` | branch |
+  | --- | --- | --- |
+  | focus on the new copy of the link after Escape (5 links, 7 redraws) | 0 of 7 (`BODY` each time) | 7 of 7 |
+  | sampling links on the page, ids used twice | 5, no ids | 5 distinct ids, none twice |
+  | console errors | 0 | 0 |
+
+- **Statistics on one line:** a `git archive` of `master` against this branch, phone emulation, each site from `?site=`, every tab shown in turn, then How it works, How this site was sampled and the driver dialog opened. A statistic is r or p, a sign and a value; it splits when the DOM Range from its letter to the end of its value has client rects on more than one line.
+
+  | | `master` | branch |
+  | --- | --- | --- |
+  | r and p statistics at 320, 375 and 390 px (SRER, HARV, WOOD) | 15, 0 split | 15, 0 split |
+  | the Onset Lab tab at every width from 320 to 440 px, step 2 | 305 statistic-widths, 0 split | 305, 0 split |
+  | statistics in a dialog, another tab or a note | none | none |
+  | console errors | 0 | 0 |
+
+  Every statistic on screen is on the driver card, which SRER does not test (it prints no r or p). The driver dialog's degree values (5, 7 and 8 °C) stay on one line too. No `server.R` line needed a new `climate_nbsp()` call.
+- **Local:** `BOOT_PORT=8512 bash ci/local.sh` passes with Playwright (9 min 56 s; "phone ok: ?site=SRER, then HARV through the picker, at 390 px ... focus went back to #help, .hero-gu-note>.sampling-link, #climDetail after Escape and Close at 1440 px and to #help at 390 px; no update refused").
+- **Left:** the `check` run on the pull request, the lead's review and merge, and `live` after the merge. The browser proof is a scratch script; no check in this repo runs it, and check 14 is what CI runs. Not verified: WebKit, Firefox, a real phone, the deployed app.
+
 ## 2026-12-09 13:38 MST (2026-12-09 20:38 UTC) - [Claude] Focus goes back to the control that opened a dialog, on `a11y/dialog-focus`; draft pull request, not merged
 
 - `www/dialog-focus.js` is the suite's shared dialog focus block, version 4, copied unedited (md5 `8f62d373fa194fc91c31a124a2ef33ed`), loaded on every page from `ui.R` `tags$head` right after `pincards.js` through `asset_url()`; `scripts/check_cover.mjs` pins its SHA-256 and the `ui.R` line. `ci/phone.mjs` (template version 2, md5 `e36cabf38645d40ddc859727a9320336`) and `ci/README.md` (md5 `c436f91815cd881c7283105026b12142`) are the suite template's, and `DIALOG_OPENERS` in `ci/app.conf` names `#help`, `.hero-gu-note>.sampling-link` and `onset@#climDetail` for its dialog focus check.
