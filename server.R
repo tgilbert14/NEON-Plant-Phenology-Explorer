@@ -115,11 +115,14 @@ server <- function(input, output, session) {
   # One view, the app's modal, reached from a link at the end of one muted line
   # under the hero tile, the trend chart, the Phenology Clock and the cross-site
   # view. The link sets input$samplingView; the modal reads the loaded site.
-  sampling_link <- function() tags$a(href = "#", class = "sampling-link", role = "button",
+  # Each place gives its link its own id: when the output redraws while the
+  # dialog is open, www/dialog-focus.js finds the new copy by that id and gives
+  # it focus on close (with no id, focus fell to the page body).
+  sampling_link <- function(id) tags$a(id = id, href = "#", class = "sampling-link", role = "button",
     onclick = "Shiny.setInputValue('samplingView', Date.now(), {priority:'event'}); return false;",
     "How this site was sampled")
-  sampling_line <- function(txt) p(class = "qc-cap-note sampling-line", style = "margin:6px 2px 2px",
-    if (!is.null(txt) && nzchar(txt)) HTML(paste0(txt, " ")), sampling_link())
+  sampling_line <- function(txt, id) p(class = "qc-cap-note sampling-line", style = "margin:6px 2px 2px",
+    if (!is.null(txt) && nzchar(txt)) HTML(paste0(txt, " ")), sampling_link(id))
   # "First roster (3 species): day 80. Species added later (16 species): day 129."
   roster_sentence <- function(g) {
     if (!is.finite(g$roster_year)) return(NULL)
@@ -735,7 +738,7 @@ server <- function(input, output, session) {
         hero(n_pl, if (n_pl == 1) "phenology plot" else "phenology plots", icon="geo", tone="terra"),
         gu_tile),
       div(class="hero-cov-row", cov,
-        tags$p(class="hero-gu-note", if (!is.null(gu_note)) paste0(gu_note, " "), sampling_link())),
+        tags$p(class="hero-gu-note", if (!is.null(gu_note)) paste0(gu_note, " "), sampling_link("samplingLinkHero"))),
       { rs <- release_short(); if (!is.null(rs)) tags$p(class="hero-release", rs) })
   })
   # #heroStats:empty is display:none (saves phone space before a site loads),
@@ -775,7 +778,7 @@ server <- function(input, output, session) {
       if (min(yrs) == max(yrs)) min(yrs) else paste(min(yrs), "to", max(yrs)), format(nrow(obs), big.mark=","), nrow(inds)))
     { rs <- roster_sentence(site_gu(rv$site))
       rn <- sampling_notes_for(rv$site); rn <- rn$text[rn$kind == "design" & grepl(" species from ", rn$label, fixed = TRUE)]
-      if (!is.null(rs)) pts <- c(pts, paste(c(rn[1][length(rn) > 0], rs, as.character(sampling_link())), collapse = " ")) }
+      if (!is.null(rs)) pts <- c(pts, paste(c(rn[1][length(rn) > 0], rs, as.character(sampling_link("samplingLinkOverview"))), collapse = " ")) }
     g <- site_gu(rv$site)
     if (g$found) la <- g$la   # the site index median (supported years); NA for a short record
     la_lb <- g$found && identical(g$la_status, "lower_bound")
@@ -927,20 +930,22 @@ server <- function(input, output, session) {
     req(rv$site); g <- site_gu(rv$site)
     sampling_line(if (is.finite(g$roster_year))
       sprintf("Share of scored plant-years 'yes' each week, years pooled; the roster changed in %d, so later years add species.", as.integer(g$roster_year))
-      else "Share of scored plant-years 'yes' each week, years pooled.")
+      else "Share of scored plant-years 'yes' each week, years pooled.", "samplingLinkClock")
   })
   output$trendSampling <- renderUI({
     req(rv$site); lf <- identical(input$trendMetric %||% "greenup", "leaf_active")
     g <- site_gu(rv$site)
     sampling_line(paste0(if (lf) "Each point is one species' median leaf-active days in a year (3 or more plants)."
                          else "Each point is one species' median green-up day in a year (3 or more plants).",
-                         if (is.finite(g$roster_year)) " The dashed line marks the roster change." else ""))
+                         if (is.finite(g$roster_year)) " The dashed line marks the roster change." else ""),
+                  "samplingLinkTrend")
   })
   output$xsSampling <- renderUI({
     req(rv$site)
     sampling_line(if (identical(input$xsMetric %||% "greenup", "leaf_active"))
       "Each site's leaf-active days: median over plants in fully visited years. Rosters changed between 2019 and 2023."
-      else "Each site's green-up day counts each species once. Rosters changed between 2019 and 2023.")
+      else "Each site's green-up day counts each species once. Rosters changed between 2019 and 2023.",
+      "samplingLinkCross")
   })
   output$trendPlot <- renderPlotly({
     metric <- input$trendMetric %||% "greenup"
